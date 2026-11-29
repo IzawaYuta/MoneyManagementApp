@@ -153,7 +153,7 @@ private struct BudgetTotalCard: View {
 }
 
 // MARK: - カテゴリー別カード
-/// 左: カテゴリー名 / バーの上の左端に予算 / バー / バーの下の右端に使用済み
+/// 左: カテゴリー名(右に予算・使用済み)と、残りの割合を示すバー
 /// 右: 残り金額を色付きパネルで表示
 private struct BudgetCategoryCard: View {
     let row: BudgetRow
@@ -162,11 +162,28 @@ private struct BudgetCategoryCard: View {
     private var color: Color { Color(budgetHex: row.colorHex) }
     private var panelColor: Color { color.opacity(0.7) }
     private var remainingTitle: String { row.isOver ? type.overTitle : type.remainingTitle }
+    /// バーの下の案内文(超過しているときは、超過額を表示)
+    private var remainingMessage: String {
+        row.isOver
+        ? "\(abs(row.remaining).formatted())円超過しています"
+        : "あと\(row.remaining.formatted())円使えます"
+    }
     
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+            leadingContent
+            remainingPanel
+        }
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+    }
+    
+    // MARK: 左側(カテゴリー名・予算・使用済み・バー)
+    private var leadingContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: row.imageName)
                         .foregroundStyle(color)
                         .frame(width: 24)
@@ -175,45 +192,54 @@ private struct BudgetCategoryCard: View {
                         .lineLimit(1)
                 }
                 
-                HStack(spacing: 4) {
-                    Text(type.budgetTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(budgetYen(row.budget))
-                        .font(.subheadline.weight(.semibold))
-                }
+                Spacer()
                 
-                BudgetProgressBar(progress: row.remainingRatio, fill: panelColor, track: panelColor.opacity(0.15))
-                
-                HStack(spacing: 4) {
-                    Spacer()
-                    Text(type.spentTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(budgetYen(row.spent))
-                        .font(.subheadline.weight(.semibold))
+                VStack(alignment: .trailing, spacing: 4) {
+                    amountLabel(title: type.budgetTitle, amount: row.budget)
+                    amountLabel(title: type.spentTitle, amount: row.spent)
                 }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
             
-            VStack(spacing: 4) {
-                Text(remainingTitle)
-                    .font(.caption.weight(.medium))
-                Text(budgetYen(row.remaining))
-                    .font(.title3.bold())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .foregroundStyle(.black)
-            .padding(.horizontal, 8)
-            .frame(width: 112)
-            .frame(maxHeight: .infinity)
-            .background(panelColor)
+            BudgetProgressBar(
+                progress: row.remainingRatio,
+                fill: panelColor,
+                track: panelColor.opacity(0.15)
+            )
+            
+            Text(remainingMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    /// 小さなラベルと、その下の金額
+    private func amountLabel(title: String, amount: Int) -> some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(budgetYen(amount))
+                .font(.subheadline.weight(.semibold))
+        }
+    }
+    
+    // MARK: 右側(残り金額のパネル)
+    private var remainingPanel: some View {
+        VStack(spacing: 4) {
+            Text(remainingTitle)
+                .font(.caption.weight(.medium))
+            Text(budgetYen(row.remaining))
+                .font(.title3.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+        }
+        .foregroundStyle(.black)
+        .padding(.horizontal, 8)
+        .frame(width: 112)
+        .frame(maxHeight: .infinity)
+        .background(panelColor)
     }
 }
 
