@@ -253,3 +253,22 @@ struct ReceiptConfirmView: View {
         }
     }
 }
+
+#Preview {
+    ReceiptConfirmView(
+        image: UIImage(systemName: "receipt")!,
+        result: ReceiptResult(
+            date: Date(),
+            amount: 1280,
+            storeName: "サンプルスーパー",
+            rawText: "サンプルスーパー\n合計 ¥1,280"
+        ),
+        initialType: .expense,
+        fallbackDate: Date(),
+        fallbackAmount: "",
+        fallbackMemo: "",
+        onConfirm: { input in
+            print(input)
+        }
+    )
+}
