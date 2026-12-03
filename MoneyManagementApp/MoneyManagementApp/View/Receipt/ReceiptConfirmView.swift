@@ -1,4 +1,3 @@
-
 import SwiftUI
 
 // MARK: - 確認画面に渡すデータ
@@ -21,36 +20,40 @@ struct ReceiptInput {
 // MARK: - 確認画面
 
 struct ReceiptConfirmView: View {
-
+    
     @Environment(\.dismiss) private var dismiss
-
+    
     private enum Field { case amount, memo }
     @FocusState private var focusedField: Field?
-
-    // 表示中のレシート画像
+    
+    // 撮ったままの元画像と、読み取る範囲(画像に対する割合)
     @State private var image: UIImage
-
+    @State private var cropRect = ReceiptCropEditor.fullRect
+    /// 最後に読み取りに使った範囲(cropRect と違うときに「読み取り直す」を出す)
+    @State private var appliedCropRect = ReceiptCropEditor.fullRect
+    @State private var isAdjustingCrop = false
+    
     // 読み取れたかどうか(チェック / 注意マークの切り替え用)
     @State private var dateRead: Bool
     @State private var amountRead: Bool
     @State private var memoRead: Bool
-
+    
     // 編集できる値
     @State private var type: TransactionType
     @State private var date: Date
     @State private var amountText: String
     @State private var memo: String
-
+    
     @State private var showCamera = false
     @State private var isReading = false
-
+    
     // 読み取れなかった項目に入れておく値(Homeで入力済みの内容)
     private let fallbackDate: Date
     private let fallbackAmount: String
     private let fallbackMemo: String
-
+    
     private let onConfirm: (ReceiptInput) -> Void
-
+    
     init(
         image: UIImage,
         result: ReceiptResult,
@@ -73,18 +76,31 @@ struct ReceiptConfirmView: View {
         self.fallbackMemo = fallbackMemo
         self.onConfirm = onConfirm
     }
-
+    
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 300)
-                        .padding(.vertical, 8)
+                    ReceiptCropEditor(
+                        image: image,
+                        cropRect: $cropRect,
+                        isDragging: $isAdjustingCrop
+                    )
+                    .frame(height: 340)
+                    
+                    if cropRect != appliedCropRect {
+                        Button {
+                            rereadWithCropRect()
+                        } label: {
+                            Label("この範囲で読み取り直す", systemImage: "text.viewfinder")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                } footer: {
+                    Text("四隅の丸をドラッグして、レシートの範囲に合わせられます。")
                 }
-
+                
                 Section {
                     typeRow
                     dateRow
@@ -94,6 +110,7 @@ struct ReceiptConfirmView: View {
                     Text("注意マークの項目は読み取れませんでした。内容を確認して、必要なら入力してください。")
                 }
             }
+            .scrollDisabled(isAdjustingCrop)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("読み取り結果の確認")
             .navigationBarTitleDisplayMode(.inline)
@@ -134,9 +151,9 @@ struct ReceiptConfirmView: View {
             )
         }
     }
-
+    
     // MARK: 各項目の行
-
+    
     private var typeRow: some View {
         HStack {
             // 収支は、Homeで選んでいる状態から始まるので常にチェック
@@ -152,14 +169,14 @@ struct ReceiptConfirmView: View {
             .pickerStyle(.menu)
         }
     }
-
+    
     private var dateRow: some View {
         HStack {
             statusIcon(dateRead)
             DatePicker("日付", selection: $date, displayedComponents: .date)
         }
     }
-
+    
     private var amountRow: some View {
         HStack {
             statusIcon(amountRead)
@@ -178,7 +195,7 @@ struct ReceiptConfirmView: View {
                 }
         }
     }
-
+    
     private var memoRow: some View {
         HStack {
             statusIcon(memoRead)
@@ -188,14 +205,14 @@ struct ReceiptConfirmView: View {
                 .focused($focusedField, equals: .memo)
         }
     }
-
+    
     private func statusIcon(_ isRead: Bool) -> some View {
         Image(systemName: isRead ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
             .foregroundStyle(isRead ? Color.green : Color.orange)
     }
-
+    
     // MARK: 下のボタン
-
+    
     private var bottomButtons: some View {
         HStack(spacing: 12) {
             Button {
@@ -206,7 +223,7 @@ struct ReceiptConfirmView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
-
+            
             Button {
                 confirm()
             } label: {
@@ -219,9 +236,9 @@ struct ReceiptConfirmView: View {
         .padding()
         .background(.bar)
     }
-
+    
     // MARK: 処理
-
+    
     private func confirm() {
         focusedField = nil
         onConfirm(ReceiptInput(
@@ -232,43 +249,83 @@ struct ReceiptConfirmView: View {
         ))
         dismiss()
     }
-
-    /// もう一度撮った画像を読み取り、表示を入れ替える
+    
+    /// もう一度撮った画像に入れ替えて、読み取る(範囲は元に戻す)
     private func reread(_ newImage: UIImage) {
         Task {
             isReading = true
             defer { isReading = false }
-
-            let lines = (try? await ReceiptTextRecognizer.recognize(newImage)) ?? []
-            let result = ReceiptParser.parse(lines: lines)
-
+            
             image = newImage
-            dateRead = result.date != nil
-            amountRead = result.amount != nil
-            memoRead = result.storeName != nil
-            // 読み取れなかった項目は、前の内容ではなくHomeで入力済みの内容に戻す
-            date = result.date ?? fallbackDate
-            amountText = result.amount.map(String.init) ?? fallbackAmount
-            memo = result.storeName ?? fallbackMemo
+            cropRect = ReceiptCropEditor.fullRect
+            appliedCropRect = ReceiptCropEditor.fullRect
+            await readText(from: newImage)
         }
+    }
+    
+    /// 調整した範囲だけを切り出して、読み取り直す
+    private func rereadWithCropRect() {
+        focusedField = nil
+        Task {
+            isReading = true
+            defer { isReading = false }
+            
+            let source = image
+            let selectedRect = cropRect
+            let target = await Task.detached(priority: .userInitiated) {
+                source.cropped(toNormalized: selectedRect)
+            }.value ?? source
+            
+            appliedCropRect = selectedRect
+            await readText(from: target)
+        }
+    }
+    
+    /// 画像を読み取り、各項目と、チェック / 注意マークを入れ替える
+    private func readText(from target: UIImage) async {
+        let lines = (try? await ReceiptTextRecognizer.recognize(target)) ?? []
+        let result = ReceiptParser.parse(lines: lines)
+        
+        dateRead = result.date != nil
+        amountRead = result.amount != nil
+        memoRead = result.storeName != nil
+        // 読み取れなかった項目は、前の内容ではなくHomeで入力済みの内容に戻す
+        date = result.date ?? fallbackDate
+        amountText = result.amount.map(String.init) ?? fallbackAmount
+        memo = result.storeName ?? fallbackMemo
     }
 }
 
-#Preview {
+#Preview("全部読み取れた") {
     ReceiptConfirmView(
-        image: UIImage(systemName: "receipt")!,
+        image: UIImage(systemName: "doc.text.image") ?? UIImage(),
         result: ReceiptResult(
             date: Date(),
             amount: 1280,
-            storeName: "サンプルスーパー",
-            rawText: "サンプルスーパー\n合計 ¥1,280"
+            storeName: "ローソン",
+            rawText: ""
         ),
         initialType: .expense,
         fallbackDate: Date(),
         fallbackAmount: "",
         fallbackMemo: "",
-        onConfirm: { input in
-            print(input)
-        }
+        onConfirm: { _ in }
+    )
+}
+
+#Preview("読み取れなかった") {
+    ReceiptConfirmView(
+        image: UIImage(systemName: "doc.text.image") ?? UIImage(),
+        result: ReceiptResult(
+            date: nil,
+            amount: nil,
+            storeName: nil,
+            rawText: ""
+        ),
+        initialType: .expense,
+        fallbackDate: Date(),
+        fallbackAmount: "",
+        fallbackMemo: "",
+        onConfirm: { _ in }
     )
 }
