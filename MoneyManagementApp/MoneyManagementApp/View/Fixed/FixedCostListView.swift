@@ -43,18 +43,22 @@ extension FixedCostFrequency {
 // MARK: - 一覧画面
 
 struct FixedCostListView: View {
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \FixedCost.title) private var fixedCosts: [FixedCost]
+    @Query(sort: \Category.sortIndex) private var categories: [Category]
+    @Query private var paymentMethods: [PaymentMethod]
     
-    @State private var showFixedCostEditView: Bool = false
-    /// 行をタップしたとき(編集画面を開く)
-    let onSelect: (FixedCost) -> Void
+    /// 新規追加の編集画面
+    @State private var showAddView = false
+    /// 編集中の固定費(nil でなければ編集画面を開く)
+    @State private var editingCost: FixedCost?
     
     var body: some View {
         NavigationStack {
             List {
                 ForEach(fixedCosts) { cost in
                     Button {
-                        onSelect(cost)
+                        editingCost = cost
                     } label: {
                         FixedCostRow(cost: cost)
                     }
@@ -65,15 +69,34 @@ struct FixedCostListView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: {
-                        showFixedCostEditView.toggle()
+                        showAddView = true
                     }) {
                         Image(systemName: "plus")
                     }
                     .accessibilityLabel("固定費を追加")
                 }
             }
-            .fullScreenCover(isPresented: $showFixedCostEditView) {
-                FixedCostEditView(onSave: {_ in })
+            // 新規追加
+            .fullScreenCover(isPresented: $showAddView) {
+                FixedCostEditView(onSave: { draft in
+                    let cost = FixedCost()
+                    cost.apply(draft)
+                    modelContext.insert(cost)
+                })
+            }
+            // 編集
+            .fullScreenCover(item: $editingCost) { cost in
+                FixedCostEditView(
+                    draft: FixedCostDraft(cost: cost,
+                                          categories: categories,
+                                          paymentMethods: paymentMethods),
+                    onSave: { draft in
+                        cost.apply(draft)
+                    },
+                    onDelete: {
+                        modelContext.delete(cost)
+                    }
+                )
             }
             .overlay {
                 if fixedCosts.isEmpty {
@@ -130,9 +153,58 @@ private func previewCost(_ title: String,
     return cost
 }
 
+// MARK: - FixedCost ⇄ FixedCostDraft
+
+extension FixedCostDraft {
+    /// 既存の固定費から編集用の下書きを作る
+    init(cost: FixedCost, categories: [Category], paymentMethods: [PaymentMethod]) {
+        self.init()
+        title = cost.title
+        type = cost.type
+        amount = cost.amount
+        // Picker は実体で選択を判定するため、IDから現存するものを引き当てる
+        category = categories.first { $0.id == cost.categoryID }
+        paymentMethod = paymentMethods.first { $0.id == cost.paymentMethodID }
+        memo = cost.memo
+        frequency = cost.frequency
+        customInterval = cost.customInterval
+        customUnit = cost.customUnit
+        startDate = cost.startDate
+        endDate = cost.endDate
+        holidayRule = cost.holidayRule
+        isEnabled = cost.isEnabled
+    }
+}
+
+extension FixedCost {
+    /// 下書きの内容を反映する(新規・編集の両方で使う)
+    func apply(_ draft: FixedCostDraft) {
+        title = draft.title.trimmingCharacters(in: .whitespaces)
+        type = draft.type
+        amount = draft.amount
+        
+        categoryID = draft.category?.id
+        categoryName = draft.category?.name
+        categoryImageName = draft.category?.imageName   
+        categoryColorHex = draft.category?.colorHex
+        paymentMethodID = draft.paymentMethod?.id
+        paymentMethodName = draft.paymentMethod?.name
+        
+        memo = draft.memo
+        frequency = draft.frequency
+        customInterval = draft.customInterval
+        customUnit = draft.customUnit
+        startDate = draft.startDate
+        endDate = draft.endDate
+        holidayRule = draft.holidayRule
+        isEnabled = draft.isEnabled
+    }
+}
+
+// MARK: - Preview
 #Preview("固定費あり") {
     let container = try! ModelContainer(
-        for: FixedCost.self,
+        for: FixedCost.self, Category.self, PaymentMethod.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
     [
@@ -143,15 +215,15 @@ private func previewCost(_ title: String,
         previewCost("ジム", 2_000, .weekly, day: 5, isEnabled: false)
     ].forEach { container.mainContext.insert($0) }
     
-    return FixedCostListView(onSelect: { _ in })
+    return FixedCostListView()
         .modelContainer(container)
 }
 
 #Preview("固定費なし") {
     let container = try! ModelContainer(
-        for: FixedCost.self,
+        for: FixedCost.self, Category.self, PaymentMethod.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
-    return FixedCostListView(onSelect: { _ in })
+    return FixedCostListView()
         .modelContainer(container)
 }
