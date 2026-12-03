@@ -59,6 +59,7 @@ struct ReceiptCameraView: View {
                 if camera.hasFlash {
                     Button {
                         flashOn.toggle()
+                        camera.setTorch(flashOn)
                     } label: {
                         Image(systemName: flashOn ? "bolt.fill" : "bolt.slash.fill")
                             .font(.title3)
@@ -159,10 +160,16 @@ final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptur
 
     func stop() {
         queue.async {
+            // ライトが点いたままにならないように消す
+            if let dev = self.device, dev.hasTorch, dev.torchMode == .on,
+               (try? dev.lockForConfiguration()) != nil {
+                dev.torchMode = .off
+                dev.unlockForConfiguration()
+            }
             if self.session.isRunning { self.session.stopRunning() }
         }
     }
-
+    
     private func configureAndRun() {
         queue.async {
             if !self.isConfigured {
@@ -195,6 +202,21 @@ final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptur
             if !self.session.isRunning { self.session.startRunning() }
         }
     }
+    
+    /// ライトの点灯/消灯(ボタンで切り替え。撮影中は点けたままにする)
+    func setTorch(_ on: Bool) {
+        guard !isPreviewMode else { return }
+        queue.async {
+            guard let dev = self.device, dev.hasTorch else { return }
+            do {
+                try dev.lockForConfiguration()
+                dev.torchMode = on ? .on : .off
+                dev.unlockForConfiguration()
+            } catch {
+                print("ライトの切り替えに失敗しました: \(error)")
+            }
+        }
+    }
 
     func capture(flashOn: Bool) {
         guard !isPreviewMode, !isCapturing else { return }
@@ -206,9 +228,9 @@ final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptur
                 connection.videoRotationAngle = 90
             }
             let settings = AVCapturePhotoSettings()
-            let mode: AVCaptureDevice.FlashMode = flashOn ? .on : .off
-            if self.output.supportedFlashModes.contains(mode) {
-                settings.flashMode = mode
+            // ライトはボタンで点けたままにしているので、撮影時には発光させない
+            if self.output.supportedFlashModes.contains(.off) {
+                settings.flashMode = .off
             }
             self.output.capturePhoto(with: settings, delegate: self)
         }
