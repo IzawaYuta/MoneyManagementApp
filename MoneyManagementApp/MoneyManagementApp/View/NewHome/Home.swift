@@ -36,6 +36,9 @@ struct Home: View {
     @State private var showPaymentMethodView = false
     @State private var selectedPaymentMethodID: UUID?
     @State private var showUsualRecordSheet: Bool = false
+    @State private var showReceiptCamera = false
+    @State private var isReadingReceipt = false
+    @State private var receiptConfirmation: ReceiptConfirmation?
     
     /// 下の白いシートが画面の高さに占める割合
     private let sheetHeightRatio: CGFloat = 0.75
@@ -60,6 +63,15 @@ struct Home: View {
                 ToolbarItem(placement: .principal) {
                     transactionTypePicker
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        focusedField = nil
+                        showReceiptCamera = true
+                    } label: {
+                        Image(systemName: "camera.viewfinder")
+                    }
+                    .accessibilityIdentifier("home.receiptButton")
+                }
             }
         }
         .alert("金額が0円です", isPresented: $showZeroAmountAlert) {
@@ -69,6 +81,37 @@ struct Home: View {
             }
         } message: {
             Text("0円のまま記録しますか？")
+        }
+        .fullScreenCover(isPresented: $showReceiptCamera) {
+            ReceiptCameraView(
+                onScan: { image in
+                    showReceiptCamera = false
+                    readReceipt(image)
+                },
+                onCancel: { showReceiptCamera = false }
+            )
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $receiptConfirmation) { confirmation in
+            ReceiptConfirmView(
+                image: confirmation.image,
+                result: confirmation.result,
+                initialType: .expense,   // レシートは支出
+                fallbackDate: selectedDate,
+                fallbackAmount: priceTextField,
+                fallbackMemo: memoTextField,
+                onConfirm: { applyReceiptInput($0) }
+            )
+        }
+        .overlay {
+            if isReadingReceipt {
+                ZStack {
+                    Color.black.opacity(0.3).ignoresSafeArea()
+                    ProgressView("読み取り中…")
+                        .padding(24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                }
+            }
         }
         .onAppear {
             selectDefaultsIfNeeded()
@@ -80,28 +123,28 @@ struct Home: View {
     
     // MARK: 背景
     private var backgroundGradient: some View {
-//        LinearGradient(
-//            colors: selectedTransactionType == .expense
-//            ? [Color(red: 255.0 / 255.0, green: 137.0 / 255.0, blue: 114.0 / 255.0),
-//               Color(red: 241.0 / 255.0, green: 237.0 / 255.0, blue: 235.0 / 255.0)]
-//            : [Color(red: 139.0 / 255.0, green: 192.0 / 255.0, blue: 255.0 / 255.0),
-//               Color(red: 233.0 / 255.0, green: 241.0 / 255.0, blue: 255.0 / 255.0)],
-//            startPoint: .topLeading,
-//            endPoint: .center
-//        )
-//        .opacity(0.8)
+        //        LinearGradient(
+        //            colors: selectedTransactionType == .expense
+        //            ? [Color(red: 255.0 / 255.0, green: 137.0 / 255.0, blue: 114.0 / 255.0),
+        //               Color(red: 241.0 / 255.0, green: 237.0 / 255.0, blue: 235.0 / 255.0)]
+        //            : [Color(red: 139.0 / 255.0, green: 192.0 / 255.0, blue: 255.0 / 255.0),
+        //               Color(red: 233.0 / 255.0, green: 241.0 / 255.0, blue: 255.0 / 255.0)],
+        //            startPoint: .topLeading,
+        //            endPoint: .center
+        //        )
+        //        .opacity(0.8)
         ZStack {
             Color.black
-//            RadialGradient(
-//                colors: [
-//                    .red.opacity(0.6),
-//                    .red.opacity(0.15),
-//                    .clear
-//                ],
-//                center: .topLeading,
-//                startRadius: 0,
-//                endRadius: 500
-//            )
+            //            RadialGradient(
+            //                colors: [
+            //                    .red.opacity(0.6),
+            //                    .red.opacity(0.15),
+            //                    .clear
+            //                ],
+            //                center: .topLeading,
+            //                startRadius: 0,
+            //                endRadius: 500
+            //            )
             LinearGradient(
                 colors: selectedTransactionType == .expense
                 ? [Color(red: 255.0 / 255.0, green: 137.0 / 255.0, blue: 114.0 / 255.0),
@@ -289,6 +332,25 @@ struct Home: View {
         if let id = record.paymentMethodID, paymentMethod.contains(where: { $0.id == id }) {
             selectedPaymentMethodID = id
         }
+    }
+    
+    /// レシート画像を読み取り、確認画面を開く(Homeにはまだ反映しない)
+    private func readReceipt(_ image: UIImage) {
+        Task {
+            isReadingReceipt = true
+            defer { isReadingReceipt = false }
+            let lines = (try? await ReceiptTextRecognizer.recognize(image)) ?? []
+            let result = ReceiptParser.parse(lines: lines)
+            receiptConfirmation = ReceiptConfirmation(image: image, result: result)
+        }
+    }
+    
+    /// 確認画面で「確定」されたときに、入力欄へ反映する
+    private func applyReceiptInput(_ input: ReceiptInput) {
+        selectedTransactionType = input.type
+        selectedDate = input.date
+        priceTextField = input.amount.map(String.init) ?? ""
+        memoTextField = input.memo
     }
 }
 
