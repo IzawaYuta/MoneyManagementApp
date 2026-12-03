@@ -132,7 +132,6 @@ struct ReceiptConfirmView: View {
                 },
                 onCancel: { showCamera = false }
             )
-            .ignoresSafeArea()
         }
     }
 
@@ -253,38 +252,4 @@ struct ReceiptConfirmView: View {
             memo = result.storeName ?? fallbackMemo
         }
     }
-}
-
-#Preview("全部読み取れた") {
-    ReceiptConfirmView(
-        image: UIImage(systemName: "doc.text.image") ?? UIImage(),
-        result: ReceiptResult(
-            date: Date(),
-            amount: 1280,
-            storeName: "ローソン",
-            rawText: ""
-        ),
-        initialType: .expense,
-        fallbackDate: Date(),
-        fallbackAmount: "",
-        fallbackMemo: "",
-        onConfirm: { _ in }
-    )
-}
-
-#Preview("読み取れなかった") {
-    ReceiptConfirmView(
-        image: UIImage(systemName: "doc.text.image") ?? UIImage(),
-        result: ReceiptResult(
-            date: nil,
-            amount: nil,
-            storeName: nil,
-            rawText: ""
-        ),
-        initialType: .expense,
-        fallbackDate: Date(),
-        fallbackAmount: "",
-        fallbackMemo: "",
-        onConfirm: { _ in }
-    )
 }

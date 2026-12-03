@@ -90,7 +90,6 @@ struct Home: View {
                 },
                 onCancel: { showReceiptCamera = false }
             )
-            .ignoresSafeArea()
         }
         .fullScreenCover(item: $receiptConfirmation) { confirmation in
             ReceiptConfirmView(

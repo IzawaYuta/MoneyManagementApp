@@ -1,191 +1,327 @@
 
 import SwiftUI
-import Vision
-import VisionKit
+import AVFoundation
+import Combine
 
-// MARK: - 読み取り結果
+// MARK: - カメラ画面
+// ・撮影はシャッターボタンだけ(画面をタップしても撮れない)
+// ・設定はフラッシュのオン/オフだけ
+// ・1枚撮ったらすぐ onScan を呼ぶ(「Keep」の確認なし)
 
-struct ReceiptResult {
-    var date: Date?
-    var amount: Int?
-    var storeName: String?
-    var rawText: String
-}
-
-// MARK: - 1. カメラ(書類スキャナ)
-
-struct ReceiptCameraView: UIViewControllerRepresentable {
+struct ReceiptCameraView: View {
     let onScan: (UIImage) -> Void
     let onCancel: () -> Void
 
-    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
-        let vc = VNDocumentCameraViewController()
-        vc.delegate = context.coordinator
-        return vc
+    @StateObject private var camera = ReceiptCameraModel()
+    @State private var flashOn = false
+    @Environment(\.openURL) private var openURL
+    
+    init(
+        camera: @autoclosure @escaping () -> ReceiptCameraModel = ReceiptCameraModel(),
+        onScan: @escaping (UIImage) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
+        _camera = StateObject(wrappedValue: camera())
+        self.onScan = onScan
+        self.onCancel = onCancel
     }
-
-    func updateUIViewController(_ uiViewController: VNDocumentCameraViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
-        let parent: ReceiptCameraView
-        init(_ parent: ReceiptCameraView) { self.parent = parent }
-
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController,
-                                          didFinishWith scan: VNDocumentCameraScan) {
-            if scan.pageCount > 0 { parent.onScan(scan.imageOfPage(at: 0)) }
-        }
-        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-            parent.onCancel()
-        }
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController,
-                                          didFailWithError error: Error) {
-            parent.onCancel()
-        }
-    }
-}
-
-// MARK: - 2. OCR(端末内・Vision)
-
-enum ReceiptTextRecognizer {
-    static func recognize(_ image: UIImage) async throws -> [String] {
-        guard let cgImage = image.cgImage else { return [] }
-        return try await withCheckedThrowingContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                if let error { continuation.resume(throwing: error); return }
-                let lines = (request.results as? [VNRecognizedTextObservation])?
-                    .compactMap { $0.topCandidates(1).first?.string } ?? []
-                continuation.resume(returning: lines)
-            }
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["ja-JP", "en-US"]
-            request.usesLanguageCorrection = true
-
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    try VNImageRequestHandler(cgImage: cgImage).perform([request])
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - 3. 解析(日付・合計金額・店名)
-
-enum ReceiptParser {
-    static func parse(lines: [String]) -> ReceiptResult {
-        ReceiptResult(
-            date: findDate(in: lines),
-            amount: findTotal(in: lines),
-            storeName: findStore(in: lines),
-            rawText: lines.joined(separator: "\n")
-        )
-    }
-
-    // 全角→半角
-    private static func normalize(_ s: String) -> String {
-        s.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? s
-    }
-
-    // 日付: 2026/11/27, 2026年11月27日, 2026-11-27, 26/11/27
-    private static func findDate(in lines: [String]) -> Date? {
-        let pattern = #"(\d{2,4})\s*[/\-.年]\s*(\d{1,2})\s*[/\-.月]\s*(\d{1,2})"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-        for line in lines {
-            let text = normalize(line)
-            let range = NSRange(text.startIndex..., in: text)
-            guard let m = regex.firstMatch(in: text, range: range),
-                  let y = Range(m.range(at: 1), in: text), let mo = Range(m.range(at: 2), in: text),
-                  let d = Range(m.range(at: 3), in: text),
-                  var year = Int(text[y]), let month = Int(text[mo]), let day = Int(text[d]) else { continue }
-            if year < 100 { year += 2000 }
-            guard (1...12).contains(month), (1...31).contains(day) else { continue }
-            return Calendar.current.date(from: DateComponents(year: year, month: month, day: day))
-        }
-        return nil
-    }
-
-    // 合計: 「合計」「お会計」「total」を含む行を優先。なければ最大の金額
-    private static func findTotal(in lines: [String]) -> Int? {
-        let keywords = ["合計", "お会計", "ご請求", "総計", "total", "TOTAL"]
-        let excludes = ["小計", "税", "お預り", "お預かり", "釣", "お釣り", "ポイント"]
-
-        func amounts(_ line: String) -> [Int] {
-            let text = normalize(line).replacingOccurrences(of: ",", with: "")
-            guard let regex = try? NSRegularExpression(pattern: #"[¥￥]?\s*(\d{2,7})"#) else { return [] }
-            let range = NSRange(text.startIndex..., in: text)
-            return regex.matches(in: text, range: range).compactMap {
-                Range($0.range(at: 1), in: text).flatMap { Int(text[$0]) }
-            }
-        }
-
-        // 1) キーワード行(次の行に金額が出るレシートにも対応)
-        for (i, line) in lines.enumerated() {
-            guard keywords.contains(where: { line.contains($0) }),
-                  !excludes.contains(where: { line.contains($0) }) else { continue }
-            if let v = amounts(line).max() { return v }
-            if i + 1 < lines.count, let v = amounts(lines[i + 1]).max() { return v }
-        }
-        // 2) フォールバック: 最大の金額
-        return lines.flatMap(amounts).max()
-    }
-
-    // 店名: 先頭付近で、日付・電話番号・金額っぽくない最初の行
-    private static func findStore(in lines: [String]) -> String? {
-        for line in lines.prefix(5) {
-            let t = normalize(line).trimmingCharacters(in: .whitespaces)
-            if t.count < 2 { continue }
-            if t.contains("レシート") || t.contains("領収") { continue }
-            if t.range(of: #"\d{2,4}[/\-.年]\d{1,2}"#, options: .regularExpression) != nil { continue }
-            if t.range(of: #"^\W*\d[\d\-\s]{7,}"#, options: .regularExpression) != nil { continue }
-            return line.trimmingCharacters(in: .whitespaces)
-        }
-        return nil
-    }
-}
-
-// MARK: - 4. 使い方サンプル(ホーム画面に組み込むときのイメージ)
-
-struct ReceiptScanSampleView: View {
-    @State private var showCamera = false
-    @State private var isProcessing = false
-    @State private var result: ReceiptResult?
 
     var body: some View {
-        VStack(spacing: 16) {
-            Button {
-                showCamera = true
-            } label: {
-                Label("レシートを撮影", systemImage: "camera.viewfinder")
-            }
+        ZStack {
+            Color.black.ignoresSafeArea()
 
-            if isProcessing { ProgressView("読み取り中…") }
-
-            if let result {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("日付: \(result.date?.formatted(date: .numeric, time: .omitted) ?? "読み取れませんでした")")
-                    Text("金額: \(result.amount.map { "¥\($0)" } ?? "読み取れませんでした")")
-                    Text("店名: \(result.storeName ?? "読み取れませんでした")")
-                }
+            if camera.isAuthorized == true {
+                cameraContent
+            } else if camera.isAuthorized == false {
+                deniedContent
+            } else {
+                ProgressView().tint(.white)
             }
         }
-        .fullScreenCover(isPresented: $showCamera) {
-            ReceiptCameraView(
-                onScan: { image in
-                    showCamera = false
-                    Task {
-                        isProcessing = true
-                        defer { isProcessing = false }
-                        let lines = (try? await ReceiptTextRecognizer.recognize(image)) ?? []
-                        result = ReceiptParser.parse(lines: lines)
-                    }
-                },
-                onCancel: { showCamera = false }
-            )
-            .ignoresSafeArea()
+        .onAppear {
+            camera.onCapture = onScan
+            camera.start()
+        }
+        .onDisappear {
+            camera.stop()
         }
     }
+
+    // MARK: 撮影中の画面
+
+    private var cameraContent: some View {
+        VStack(spacing: 0) {
+            // 上のバー: キャンセル / フラッシュ
+            HStack {
+                Button("キャンセル") { onCancel() }
+                    .foregroundStyle(.white)
+                Spacer()
+                if camera.hasFlash {
+                    Button {
+                        flashOn.toggle()
+                    } label: {
+                        Image(systemName: flashOn ? "bolt.fill" : "bolt.slash.fill")
+                            .font(.title3)
+                            .foregroundStyle(flashOn ? Color.yellow : Color.white)
+                            .frame(width: 44, height: 44)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 56)
+
+            Spacer(minLength: 0)
+
+            // プレビュー(写真と同じ 3:4 で表示する。タップ操作は付けない)
+            CameraPreview(session: camera.session)
+                .background(Color.white.opacity(0.15))
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .overlay { ReceiptGuideFrame() }
+                .allowsHitTesting(false)
+
+            Spacer(minLength: 0)
+
+            // 下のバー: シャッターボタン
+            Button {
+                camera.capture(flashOn: flashOn)
+            } label: {
+                ZStack {
+                    Circle()
+                        .stroke(Color.white, lineWidth: 4)
+                        .frame(width: 78, height: 78)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 64, height: 64)
+                }
+                .opacity(camera.isCapturing ? 0.4 : 1)
+            }
+            .disabled(camera.isCapturing)
+            .padding(.vertical, 24)
+        }
+    }
+
+    // MARK: カメラが許可されていないとき
+
+    private var deniedContent: some View {
+        VStack(spacing: 20) {
+            Text("カメラの使用が許可されていません。\n設定アプリでカメラを許可してください。")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+            Button("設定を開く") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            Button("キャンセル") { onCancel() }
+                .foregroundStyle(.white)
+        }
+        .padding()
+    }
+}
+
+// MARK: - カメラ本体(AVFoundation)
+
+final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
+
+    let session = AVCaptureSession()
+    private let output = AVCapturePhotoOutput()
+    private let queue = DispatchQueue(label: "receipt.camera.session")
+    private var device: AVCaptureDevice?
+    private var isConfigured = false
+    /// Preview 用。true のときはカメラを起動せず、撮影もしない
+    var isPreviewMode = false
+
+    /// nil: 確認中 / true: 許可 / false: 未許可
+    @Published var isAuthorized: Bool?
+    @Published var isCapturing = false
+    @Published var hasFlash = false
+
+    var onCapture: ((UIImage) -> Void)?
+
+    func start() {
+        guard !isPreviewMode else { return }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            isAuthorized = true
+            configureAndRun()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                Task { @MainActor in
+                    self.isAuthorized = granted
+                    if granted { self.configureAndRun() }
+                }
+            }
+        default:
+            isAuthorized = false
+        }
+    }
+
+    func stop() {
+        queue.async {
+            if self.session.isRunning { self.session.stopRunning() }
+        }
+    }
+
+    private func configureAndRun() {
+        queue.async {
+            if !self.isConfigured {
+                self.session.beginConfiguration()
+                self.session.sessionPreset = .photo
+
+                if let dev = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+                   let input = try? AVCaptureDeviceInput(device: dev),
+                   self.session.canAddInput(input) {
+                    self.session.addInput(input)
+                    self.device = dev
+
+                    // ピントは自動(連続オートフォーカス)
+                    if (try? dev.lockForConfiguration()) != nil {
+                        if dev.isFocusModeSupported(.continuousAutoFocus) {
+                            dev.focusMode = .continuousAutoFocus
+                        }
+                        dev.unlockForConfiguration()
+                    }
+                }
+                if self.session.canAddOutput(self.output) {
+                    self.session.addOutput(self.output)
+                }
+                self.session.commitConfiguration()
+                self.isConfigured = true
+
+                let flash = self.device?.hasFlash ?? false
+                Task { @MainActor in self.hasFlash = flash }
+            }
+            if !self.session.isRunning { self.session.startRunning() }
+        }
+    }
+
+    func capture(flashOn: Bool) {
+        guard !isPreviewMode, !isCapturing else { return }
+        isCapturing = true
+        queue.async {
+            // 縦向きで撮る
+            if let connection = self.output.connection(with: .video),
+               connection.isVideoRotationAngleSupported(90) {
+                connection.videoRotationAngle = 90
+            }
+            let settings = AVCapturePhotoSettings()
+            let mode: AVCaptureDevice.FlashMode = flashOn ? .on : .off
+            if self.output.supportedFlashModes.contains(mode) {
+                settings.flashMode = mode
+            }
+            self.output.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    nonisolated func photoOutput(_ output: AVCapturePhotoOutput,
+                                 didFinishProcessingPhoto photo: AVCapturePhoto,
+                                 error: Error?) {
+        guard error == nil,
+              let data = photo.fileDataRepresentation(),
+              let image = UIImage(data: data) else {
+            Task { @MainActor in self.isCapturing = false }
+            return
+        }
+        let upright = image.normalizedUp()
+        Task { @MainActor in
+            self.isCapturing = false
+            self.onCapture?(upright)
+        }
+    }
+}
+
+// MARK: - ガイド枠
+
+/// レシートを合わせる枠。枠の外は少し暗くする
+struct ReceiptGuideFrame: View {
+    
+    /// 枠の大きさ(プレビューに対する割合)。レシートは縦長なので、縦を大きくしている
+    private let widthRatio: CGFloat = 0.72
+    private let heightRatio: CGFloat = 0.88
+    private let cornerRadius: CGFloat = 16
+    
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width * widthRatio
+            let height = geo.size.height * heightRatio
+            let rect = CGRect(
+                x: (geo.size.width - width) / 2,
+                y: (geo.size.height - height) / 2,
+                width: width,
+                height: height
+            )
+            
+            ZStack {
+                // 枠の外を暗くする(枠の中をくり抜く)
+                Path { path in
+                    path.addRect(CGRect(origin: .zero, size: geo.size))
+                    path.addRoundedRect(
+                        in: rect,
+                        cornerSize: CGSize(width: cornerRadius, height: cornerRadius)
+                    )
+                }
+                .fill(Color.black.opacity(0.45), style: FillStyle(eoFill: true))
+                
+                // 枠線
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(Color.white.opacity(0.9), lineWidth: 3)
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - プレビュー表示
+
+struct CameraPreview: UIViewRepresentable {
+    let session: AVCaptureSession
+
+    func makeUIView(context: Context) -> PreviewUIView {
+        let view = PreviewUIView()
+        view.previewLayer.session = session
+        view.previewLayer.videoGravity = .resizeAspectFill
+        return view
+    }
+
+    func updateUIView(_ uiView: PreviewUIView, context: Context) {}
+
+    final class PreviewUIView: UIView {
+        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    }
+}
+
+// MARK: - 画像の向きをそろえる(文字認識は向きのメタ情報を見ないため)
+
+extension UIImage {
+    func normalizedUp() -> UIImage {
+        guard imageOrientation != .up else { return self }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+extension ReceiptCameraModel {
+    /// Preview 用のカメラ(起動しない)
+    static func preview(authorized: Bool) -> ReceiptCameraModel {
+        let model = ReceiptCameraModel()
+        model.isPreviewMode = true
+        model.isAuthorized = authorized
+        model.hasFlash = true
+        return model
+    }
+}
+
+#Preview("撮影画面") {
+    ReceiptCameraView(camera: .preview(authorized: true), onScan: { _ in }, onCancel: {})
+}
+
+#Preview("カメラ未許可") {
+    ReceiptCameraView(camera: .preview(authorized: false), onScan: { _ in }, onCancel: {})
 }
