@@ -26,6 +26,11 @@ struct ReceiptConfirmView: View {
     private enum Field { case amount, memo }
     @FocusState private var focusedField: Field?
     
+    // 自動で読み取る項目の設定(設定シートで切り替える)
+    @AppStorage(ReceiptReadSettings.dateKey) private var autoReadDate = true
+    @AppStorage(ReceiptReadSettings.amountKey) private var autoReadAmount = true
+    @AppStorage(ReceiptReadSettings.memoKey) private var autoReadMemo = true
+    
     // 撮ったままの元画像と、読み取る範囲(画像に対する割合)
     @State private var image: UIImage
     @State private var cropRect = ReceiptCropEditor.fullRect
@@ -33,10 +38,8 @@ struct ReceiptConfirmView: View {
     @State private var appliedCropRect = ReceiptCropEditor.fullRect
     @State private var isAdjustingCrop = false
     
-    // 読み取れたかどうか(チェック / 注意マークの切り替え用)
-    @State private var dateRead: Bool
-    @State private var amountRead: Bool
-    @State private var memoRead: Bool
+    /// 最後の読み取り結果(設定を切り替えたときに、入れ直すために持っておく)
+    @State private var lastResult: ReceiptResult
     
     // 編集できる値
     @State private var type: TransactionType
@@ -45,7 +48,10 @@ struct ReceiptConfirmView: View {
     @State private var memo: String
     
     @State private var showCamera = false
+    @State private var showSettings = false
     @State private var isReading = false
+    
+    @State private var showDismissAlert = false
     
     // 読み取れなかった項目に入れておく値(Homeで入力済みの内容)
     private let fallbackDate: Date
@@ -64,18 +70,30 @@ struct ReceiptConfirmView: View {
         onConfirm: @escaping (ReceiptInput) -> Void
     ) {
         _image = State(initialValue: image)
+        _lastResult = State(initialValue: result)
         _type = State(initialValue: initialType)
-        _dateRead = State(initialValue: result.date != nil)
-        _amountRead = State(initialValue: result.amount != nil)
-        _memoRead = State(initialValue: result.storeName != nil)
-        _date = State(initialValue: result.date ?? fallbackDate)
-        _amountText = State(initialValue: result.amount.map(String.init) ?? fallbackAmount)
-        _memo = State(initialValue: result.storeName ?? fallbackMemo)
+        
+        // 自動で読み取る設定がオフの項目は、読み取り結果を使わない
+        let useDate = ReceiptReadSettings.isOn(ReceiptReadSettings.dateKey)
+        let useAmount = ReceiptReadSettings.isOn(ReceiptReadSettings.amountKey)
+        let useMemo = ReceiptReadSettings.isOn(ReceiptReadSettings.memoKey)
+        
+        _date = State(initialValue: (useDate ? result.date : nil) ?? fallbackDate)
+        _amountText = State(initialValue:
+                                (useAmount ? result.amount : nil).map(String.init)
+                            ?? (fallbackAmount.isEmpty ? "0" : fallbackAmount))
+        _memo = State(initialValue: (useMemo ? result.storeName : nil) ?? fallbackMemo)
+        
         self.fallbackDate = fallbackDate
         self.fallbackAmount = fallbackAmount
         self.fallbackMemo = fallbackMemo
         self.onConfirm = onConfirm
     }
+    
+    // 読み取れたかどうか(設定がオフの項目は「読み取れた」にならない)
+    private var dateRead: Bool { autoReadDate && lastResult.date != nil }
+    private var amountRead: Bool { autoReadAmount && lastResult.amount != nil }
+    private var memoRead: Bool { autoReadMemo && lastResult.storeName != nil }
     
     var body: some View {
         NavigationStack {
@@ -97,8 +115,6 @@ struct ReceiptConfirmView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     }
-                } footer: {
-                    Text("四隅の丸をドラッグして、レシートの範囲に合わせられます。")
                 }
                 
                 Section {
@@ -107,7 +123,11 @@ struct ReceiptConfirmView: View {
                     amountRow
                     memoRow
                 } footer: {
-                    Text("注意マークの項目は読み取れませんでした。内容を確認して、必要なら入力してください。")
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Color.orange)
+                        Text("の項目は読み取れませんでした。\n内容を確認して、必要なら入力してください。")
+                    }
                 }
             }
             .scrollDisabled(isAdjustingCrop)
@@ -117,15 +137,27 @@ struct ReceiptConfirmView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button {
-                        dismiss()
+                        showDismissAlert.toggle()
                     } label: {
                         Image(systemName: "xmark")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        focusedField = nil
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
                     }
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("完了") { focusedField = nil }
                 }
+            }
+            .alert("内容を破棄", isPresented: $showDismissAlert) {
+                Button("キャンセル", role: .cancel) {}
+                Button("破棄する", role: .destructive) { dismiss() }
             }
             .safeAreaInset(edge: .bottom) {
                 bottomButtons
@@ -140,6 +172,15 @@ struct ReceiptConfirmView: View {
                     }
                 }
             }
+            // 設定を切り替えた項目だけ、入れ直す(他の項目に手入力した内容は消さない)
+            .onChange(of: autoReadDate) { applyDate() }
+            .onChange(of: autoReadAmount) { applyAmount() }
+            .onChange(of: autoReadMemo) { applyMemo() }
+        }
+        .sheet(isPresented: $showSettings) {
+            ReceiptReadSettingsView()
+                .presentationBackground(Color.white)
+                .presentationDetents([.height(320)])
         }
         .fullScreenCover(isPresented: $showCamera) {
             ReceiptCameraView(
@@ -157,7 +198,7 @@ struct ReceiptConfirmView: View {
     private var typeRow: some View {
         HStack {
             // 収支は、Homeで選んでいる状態から始まるので常にチェック
-            statusIcon(true)
+            statusIcon(isRead: true, isEnabled: true)
             Text("収支")
             Spacer()
             Picker("", selection: $type) {
@@ -172,33 +213,42 @@ struct ReceiptConfirmView: View {
     
     private var dateRow: some View {
         HStack {
-            statusIcon(dateRead)
+            statusIcon(isRead: dateRead, isEnabled: autoReadDate)
             DatePicker("日付", selection: $date, displayedComponents: .date)
         }
     }
     
     private var amountRow: some View {
         HStack {
-            statusIcon(amountRead)
+            statusIcon(isRead: amountRead, isEnabled: autoReadAmount)
             Text("金額")
             Spacer()
-            Text("¥")
-            TextField("0", text: $amountText)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 140)
-                .focused($focusedField, equals: .amount)
-                .onChange(of: amountText) {
-                    // 数字以外は入れさせない
-                    let digits = amountText.filter(\.isNumber)
-                    if digits != amountText { amountText = digits }
-                }
+            // 「¥」と数字は、間を空けずに1つのまとまりにする
+            HStack(spacing: 0) {
+                Text("¥")
+                // 見えない文字で幅を数字の長さに合わせる
+                Text(amountText.isEmpty ? "0" : amountText)
+                    .opacity(0)
+                    .padding(.trailing, 2)
+                    .overlay {
+                        TextField("0", text: $amountText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .focused($focusedField, equals: .amount)
+                            .onChange(of: amountText) {
+                                // 数字だけ(9桁まで)にして、先頭の0は取る(05 → 5)
+                                let digits = String(amountText.filter(\.isNumber).prefix(9))
+                                let normalized = digits.isEmpty ? "" : String(Int(digits) ?? 0)
+                                if normalized != amountText { amountText = normalized }
+                            }
+                    }
+            }
         }
     }
     
     private var memoRow: some View {
         HStack {
-            statusIcon(memoRead)
+            statusIcon(isRead: memoRead, isEnabled: autoReadMemo)
             Text("メモ")
             TextField("店名など", text: $memo)
                 .multilineTextAlignment(.trailing)
@@ -206,9 +256,19 @@ struct ReceiptConfirmView: View {
         }
     }
     
-    private func statusIcon(_ isRead: Bool) -> some View {
-        Image(systemName: isRead ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-            .foregroundStyle(isRead ? Color.green : Color.orange)
+    /// 読み取れた: チェック / 読み取れなかった: 注意マーク / 自動読み取りをオフにした: グレーのマイナス
+    @ViewBuilder
+    private func statusIcon(isRead: Bool, isEnabled: Bool) -> some View {
+        if !isEnabled {
+            Image(systemName: "minus.circle.fill")
+                .foregroundStyle(Color.secondary)
+        } else if isRead {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(Color.green)
+        } else {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color.orange)
+        }
     }
     
     // MARK: 下のボタン
@@ -281,18 +341,27 @@ struct ReceiptConfirmView: View {
         }
     }
     
-    /// 画像を読み取り、各項目と、チェック / 注意マークを入れ替える
+    /// 画像を読み取り、各項目を入れ替える(設定がオフの項目は、読み取り結果を使わない)
     private func readText(from target: UIImage) async {
         let lines = (try? await ReceiptTextRecognizer.recognize(target)) ?? []
-        let result = ReceiptParser.parse(lines: lines)
-        
-        dateRead = result.date != nil
-        amountRead = result.amount != nil
-        memoRead = result.storeName != nil
-        // 読み取れなかった項目は、前の内容ではなくHomeで入力済みの内容に戻す
-        date = result.date ?? fallbackDate
-        amountText = result.amount.map(String.init) ?? fallbackAmount
-        memo = result.storeName ?? fallbackMemo
+        lastResult = ReceiptParser.parse(lines: lines)
+        applyDate()
+        applyAmount()
+        applyMemo()
+    }
+    
+    // 読み取り結果(または、読み取らない設定のときはHomeで入力済みの内容)を、各項目に入れる
+    private func applyDate() {
+        date = (autoReadDate ? lastResult.date : nil) ?? fallbackDate
+    }
+    
+    private func applyAmount() {
+        amountText = (autoReadAmount ? lastResult.amount : nil).map(String.init)
+        ?? (fallbackAmount.isEmpty ? "0" : fallbackAmount)
+    }
+    
+    private func applyMemo() {
+        memo = (autoReadMemo ? lastResult.storeName : nil) ?? fallbackMemo
     }
 }
 
@@ -328,4 +397,5 @@ struct ReceiptConfirmView: View {
         fallbackMemo: "",
         onConfirm: { _ in }
     )
+    .tint(.black)
 }

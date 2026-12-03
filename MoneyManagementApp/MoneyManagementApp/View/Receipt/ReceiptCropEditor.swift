@@ -34,7 +34,7 @@ struct ReceiptCropEditor: View {
 
                 // 範囲の枠線
                 Rectangle()
-                    .stroke(Color.accentColor, lineWidth: 2)
+                    .stroke(Color.blue, lineWidth: 2)
                     .frame(width: crop.width, height: crop.height)
                     .position(x: crop.midX, y: crop.midY)
 
@@ -42,8 +42,8 @@ struct ReceiptCropEditor: View {
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
                         .fill(Color.white)
-                        .overlay(Circle().stroke(Color.accentColor, lineWidth: 3))
-                        .frame(width: 26, height: 26)
+                        .overlay(Circle().stroke(Color.blue, lineWidth: 3))
+                        .frame(width: 18, height: 18)
                         .frame(width: 44, height: 44)   // 触れる範囲を広げる
                         .contentShape(Circle())
                         .position(handlePoint(i, of: crop))
