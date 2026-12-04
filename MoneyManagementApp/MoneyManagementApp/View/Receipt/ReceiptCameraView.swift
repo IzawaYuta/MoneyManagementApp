@@ -16,6 +16,11 @@ struct ReceiptCameraView: View {
     @State private var flashOn = false
     @Environment(\.openURL) private var openURL
     
+    /// ヒント画面を見たかどうか(アプリをインストールして初めて開いたときだけ、自動で出す)
+    @AppStorage("hasSeenReceiptHint") private var hasSeenHint = false
+    @State private var showHint = false
+    @State private var cameraStarted = false
+    
     init(
         camera: @autoclosure @escaping () -> ReceiptCameraModel = ReceiptCameraModel(),
         onScan: @escaping (UIImage) -> Void,
@@ -40,7 +45,19 @@ struct ReceiptCameraView: View {
         }
         .onAppear {
             camera.onCapture = onScan
-            camera.start()
+            if hasSeenHint || camera.isPreviewMode {
+                startCameraIfNeeded()
+            } else {
+                // 初めて開いたときだけ、先にヒントを見せる(カメラの許可の確認は、そのあと)
+                showHint = true
+            }
+        }
+        .sheet(isPresented: $showHint, onDismiss: {
+            hasSeenHint = true   // 閉じ方に関わらず、見たものとして記録する
+            startCameraIfNeeded()
+        }) {
+            ReceiptHintView()
+                .interactiveDismissDisabled(true)
         }
         .onDisappear {
             camera.stop()
@@ -56,6 +73,15 @@ struct ReceiptCameraView: View {
                 Button("キャンセル") { onCancel() }
                     .foregroundStyle(.white)
                 Spacer()
+                Button {
+                    showHint = true
+                } label: {
+                    Image(systemName: "lightbulb")
+                        .font(.title3)
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("撮り方のコツを見る")
                 if camera.hasFlash {
                     Button {
                         flashOn.toggle()
@@ -118,6 +144,13 @@ struct ReceiptCameraView: View {
                 .foregroundStyle(.white)
         }
         .padding()
+    }
+    
+    /// カメラを起動する(まだ起動していないときだけ)
+    private func startCameraIfNeeded() {
+        guard !cameraStarted else { return }
+        cameraStarted = true
+        camera.start()
     }
 }
 
