@@ -11,6 +11,7 @@ struct TransactionCalendarView: View {
     @State private var selectedDate: Date = Date()
     
     @State private var editingTransaction: Transaction?
+    @State private var viewingReceipt: ReceiptViewerItem?
     
     private let calendar = Calendar.current
     
@@ -113,6 +114,9 @@ struct TransactionCalendarView: View {
             OverwriteRecordView(transaction: transaction)
                 .interactiveDismissDisabled(true)
         }
+        .sheet(item: $viewingReceipt) { item in
+            ReceiptViewerView(image: item.image)
+        }
     }
     
     // MARK: - 各日付セル
@@ -193,13 +197,7 @@ struct TransactionCalendarView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(dayItems.enumerated()), id: \.element.id) { index, transaction in
-                        Button {
-                            editingTransaction = transaction
-                        } label: {
-                            transactionRow(transaction)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityIdentifier("calendar.transactionRow")  
+                        transactionRow(transaction)
                         
                         if index < dayItems.count - 1 {
                             Divider().padding(.leading, 44)
@@ -220,61 +218,98 @@ struct TransactionCalendarView: View {
     private func transactionRow(_ transaction: Transaction) -> some View {
         let color = transaction.categoryColorHex.map(colorFromHex) ?? .black
         
-        return HStack(spacing: 12) {
-            // アイコン(カテゴリー色の薄い丸の上に表示)
-            Image(systemName: transaction.categoryImageName ?? "questionmark")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(color)
-                .frame(width: 38, height: 38)
-                .background(
-                    Circle().fill(color.opacity(0.15))
-                )
-            
-            // カテゴリー名 + メモ
-            VStack(alignment: .leading, spacing: 3) {
-                Text(transaction.categoryName ?? "未設定")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.black)
-                
-                if let memo = transaction.memo, !memo.isEmpty {
-                    Text(memo)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.gray)
-                        .lineLimit(1)
-                }
-                
-                if let paymentMethodName = transaction.paymentMethodName {
-                    Text(paymentMethodName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.gray)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
+        HStack(spacing: 0) {
+            // 左側(アイコン・カテゴリー名・メモ): 押すと上書き画面
+            Button {
+                editingTransaction = transaction
+            } label: {
+                HStack(spacing: 12) {
+                    // アイコン(カテゴリー色の薄い丸の上に表示)
+                    Image(systemName: transaction.categoryImageName ?? "questionmark")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(color)
+                        .frame(width: 38, height: 38)
                         .background(
-                            Capsule().fill(Color.gray.opacity(0.12))
+                            Circle().fill(color.opacity(0.15))
+                        )
+                    
+                    // カテゴリー名 + メモ
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(transaction.categoryName ?? "未設定")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.black)
+                        
+                        if let memo = transaction.memo, !memo.isEmpty {
+                            Text(memo)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.gray)
+                                .lineLimit(1)
+                        }
+                        
+                        if let paymentMethodName = transaction.paymentMethodName {
+                            Text(paymentMethodName)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.gray)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(
+                                    Capsule().fill(Color.gray.opacity(0.12))
+                                )
+                        }
+                    }
+                    
+                    Spacer(minLength: 8)
+                }
+                .padding(.leading, 14)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("calendar.transactionRow")
+            
+            // レシートの画像(あるときだけ): 押すと、画像だけを見る画面
+            if let thumbnail = ReceiptImageStore.thumbnail(for: transaction.id) {
+                Button {
+                    openReceipt(for: transaction)
+                } label: {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 36, height: 36)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(Color.black.opacity(0.15), lineWidth: 0.5)
                         )
                 }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 8)
+                .accessibilityLabel("レシートの画像を見る")
             }
             
-            Button(action: {
-                
-            }) {
-                Image(systemName: "receipt")
+            // 右側(金額): 押すと上書き画面
+            Button {
+                editingTransaction = transaction
+            } label: {
+                Text(
+                    transaction.type == .income
+                    ? "+\(transaction.amount.formatted())円"
+                    : "-\(transaction.amount.formatted())円"
+                )
+                .font(.system(size: 17, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(transaction.type == .income ? customGreen : customRed)
+                .padding(.leading, 8)
+                .padding(.trailing, 14)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            
-            Spacer(minLength: 8)
-            
-            // 金額 + 支払方法
-            Text(
-                transaction.type == .income
-                ? "+\(transaction.amount.formatted())円"
-                : "-\(transaction.amount.formatted())円"
-            )
-            .font(.system(size: 17, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(transaction.type == .income ? customGreen : customRed)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+    }
+    
+    /// レシートの大きい画像を読み込んで、画像だけの画面を開く
+    private func openReceipt(for transaction: Transaction) {
+        guard let image = ReceiptImageStore.loadFull(for: transaction.id) else { return }
+        viewingReceipt = ReceiptViewerItem(image: image)
     }
     
     // MARK: - カラー変換
@@ -354,20 +389,22 @@ struct TransactionCalendarView: View {
     let today = Date()
     let calendar = Calendar.current
     
-    context.insert(
-        Transaction(
-            date: today,
-            amount: 1280,
-            type: .expense,
-            categoryID: UUID(),
-            categoryName: "食費",
-            categoryImageName: "fork.knife",
-            categoryColorHex: "#FF9800",
-            paymentMethodID: UUID(),
-            paymentMethodName: "現金",
-            paymentMethodType: .cash
-        )
+    let lunch = Transaction(
+        date: today,
+        amount: 1280,
+        type: .expense,
+        categoryID: UUID(),
+        categoryName: "食費",
+        categoryImageName: "fork.knife",
+        categoryColorHex: "#FF9800",
+        paymentMethodID: UUID(),
+        paymentMethodName: "現金",
+        paymentMethodType: .cash
     )
+    context.insert(lunch)
+    
+    // 仮のレシート画像を保存して、一覧に画像を出す
+    try? ReceiptImageStore.save(previewReceiptImage(), for: lunch.id)
     
     context.insert(
         Transaction(
@@ -396,4 +433,19 @@ struct TransactionCalendarView: View {
     }
     return TransactionCalendarView()
         .modelContainer(container)
+}
+
+/// Preview 用の仮のレシート画像(Assets に ReceiptMock があればそれ。なければ簡単な絵)
+private func previewReceiptImage() -> UIImage {
+    if let image = UIImage(named: "ReceiptMock") { return image }
+    
+    let size = CGSize(width: 400, height: 600)
+    return UIGraphicsImageRenderer(size: size).image { context in
+        UIColor.systemGray5.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+        UIColor.darkGray.setFill()
+        for i in 0..<6 {
+            context.fill(CGRect(x: 60, y: 80 + i * 70, width: 280, height: 6))
+        }
+    }
 }
