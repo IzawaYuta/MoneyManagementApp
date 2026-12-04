@@ -1,204 +1,238 @@
 
 import SwiftUI
 
-// MARK: - 読み取りのコツ(ヒント画面)
-// レシートに見立てた絵で、「必要な上の部分だけを撮る」ことを伝える
+// MARK: - 読み取りのコツ(アニメーションするヒント画面)
+// 画面は変えずに、「撮るのは上の部分だけ」→「不要な部分は写さない」へ、アニメーションで切り替わる。
+// レシートの画像は、Assets に「ReceiptMock」という名前で入れておく。
 
 struct ReceiptHintView: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    /// false: 「撮るのは、上の部分だけ」 / true: 「不要な部分は写さない」
+    @State private var showsUnneeded = false
+
+    // レシート画像の大きさと、枠の位置
+    private let stageSize = CGSize(width: 300, height: 450)
+    private let frameLeft: CGFloat = 44
+    private let frameWidth: CGFloat = 208
+    private let neededFrame = (top: CGFloat(34), height: CGFloat(239)) /// 店名〜合計
+    private let unneededFrame = (top: CGFloat(268), height: CGFloat(145)) /// キャンペーンなど
+
+    // 色
+    private let backgroundColor = Color(.systemGroupedBackground)
+    private let greenLine = Color(red: 29 / 255, green: 180 / 255, blue: 15 / 255)
+    private let greenText = Color(red: 15 / 255, green: 122 / 255, blue: 5 / 255)
+    private let redLine = Color(red: 232 / 255, green: 0, blue: 13 / 255)
+    private let redText = Color(red: 200 / 255, green: 0, blue: 10 / 255)
+
     var body: some View {
         ScrollView {
-            VStack(spacing: 28) {
-                // タイトル
-                VStack(spacing: 6) {
-                    Text("うまく読み取るコツ")
-                        .font(.title2.bold())
-                    Text("レシートは、必要な部分だけを撮りましょう")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+            VStack(spacing: 0) {
+                Text("うまく読み取るコツ")
+                    .font(.title2.bold())
+                Text("レシートは、必要な部分だけを撮りましょう")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
 
-                // レシートの絵
-                HintReceiptIllustration()
-                    .frame(width: 200, height: 400)
-                    .padding(.vertical, 12)
+                receiptStage
+                    .padding(.top, 26)
 
-                // 説明
-                VStack(alignment: .leading, spacing: 22) {
-                    tipRow(
-                        icon: "checkmark.circle.fill",
-                        color: .green,
-                        title: "撮るのは、上の部分だけ",
-                        message: "店名・日付・合計金額が写っていれば十分です。"
-                    )
-                    tipRow(
-                        icon: "xmark.circle.fill",
-                        color: .red,
-                        title: "下の部分は写さない",
-                        message: "キャンペーンや広告、ポイントの案内などは、読み取りの邪魔になり、金額を間違える原因になります。"
-                    )
-                    tipRow(
-                        icon: "crop",
-                        color: .blue,
-                        title: "写りすぎたときは",
-                        message: "確認画面で、四隅の丸をドラッグして範囲をしぼり、「この範囲で読み取り直す」を押してください。"
-                    )
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                hintTexts
+                    .padding(.top, 22)
+
+                pageDots
+                    .padding(.top, 10)
             }
             .padding(.horizontal, 24)
             .padding(.top, 24)
             .padding(.bottom, 16)
         }
+        .background(backgroundColor.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            Button {
-                dismiss()
-            } label: {
-                Text("わかった")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .background(.bar)
+            bottomButtons
         }
     }
 
-    private func tipRow(icon: String, color: Color, title: String, message: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+    // MARK: レシートの画像と枠
+
+    private var receiptStage: some View {
+        ZStack(alignment: .topLeading) {
+            // レシートの画像。使わない部分を、白っぽいカバーで薄くする
+            Image("ReceiptMock")
+                .resizable()
+                .scaledToFill()
+                .brightness(-0.2)   // 全体を少し暗くして、文字を濃くする
+                .contrast(1.8)      // 文字と紙の差を強くして、紙の白さを戻す
+                .frame(width: stageSize.width, height: stageSize.height)
+                .overlay(alignment: .topLeading) {
+                    // 下の部分(最初の状態で薄くする)
+                    Rectangle()
+                        .fill(backgroundColor.opacity(0.78))
+                        .frame(height: stageSize.height - 265)
+                        .offset(y: 265)
+                        .opacity(showsUnneeded ? 0 : 1)
+                }
+                .overlay(alignment: .topLeading) {
+                    // 上の部分(切り替わったあとで薄くする)
+                    Rectangle()
+                        .fill(backgroundColor.opacity(0.78))
+                        .frame(height: 266)
+                        .opacity(showsUnneeded ? 1 : 0)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .shadow(color: .black.opacity(0.12), radius: 10, y: 6)
+
+            // 必要な部分(緑)→ 不要な部分(赤)へ動く枠
+            RoundedRectangle(cornerRadius: 10)
+                .fill((showsUnneeded ? redLine : greenLine).opacity(0.06))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(showsUnneeded ? redLine : greenLine, lineWidth: 3)
+                )
+                .frame(
+                    width: frameWidth,
+                    height: showsUnneeded ? unneededFrame.height : neededFrame.height
+                )
+                .overlay(alignment: .topLeading) {
+                    frameLabels
+                }
+                .offset(
+                    x: frameLeft,
+                    y: showsUnneeded ? unneededFrame.top : neededFrame.top
+                )
+        }
+        .frame(width: stageSize.width, height: stageSize.height, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("レシートの例。店名から合計金額までの上の部分を撮り、キャンペーンなどの下の部分は写さない")
+    }
+
+    /// 枠の左上のラベル
+    private var frameLabels: some View {
+        ZStack(alignment: .leading) {
+            label("ここだけ撮る", color: greenText)
+                .opacity(showsUnneeded ? 0 : 1)
+            label("写さない", color: redText)
+                .opacity(showsUnneeded ? 1 : 0)
+        }
+        .offset(x: 12, y: -14)
+    }
+
+    private func label(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(color, in: Capsule())
+    }
+
+    // MARK: 説明文(2つが重なっていて、切り替わると入れ替わる)
+
+    private var hintTexts: some View {
+        ZStack(alignment: .topLeading) {
+            hintRow(
+                icon: "checkmark",
+                color: greenText,
+                title: "撮るのは、上の部分だけ",
+                message: "店名・日付・合計金額が写っていれば十分です。"
+            )
+            .opacity(showsUnneeded ? 0 : 1)
+            .offset(y: showsUnneeded ? -6 : 0)
+            .accessibilityHidden(showsUnneeded)
+
+            hintRow(
+                icon: "xmark",
+                color: redText,
+                title: "不要な部分は写さない",
+                message: "キャンペーンや広告、ポイントの案内などは、読み取りの邪魔になり、読み取りを間違える原因になります。"
+            )
+            .opacity(showsUnneeded ? 1 : 0)
+            .offset(y: showsUnneeded ? 0 : 6)
+            .accessibilityHidden(!showsUnneeded)
+        }
+        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+    }
+
+    private func hintRow(icon: String, color: Color, title: String, message: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
-                .font(.title2)
+                .font(.title2.weight(.semibold))
                 .foregroundStyle(color)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 4) {
+                .frame(width: 28)
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.headline)
+                    .font(.system(size: 19, weight: .bold))
                 Text(message)
-                    .font(.subheadline)
+                    .font(.system(size: 14))
                     .foregroundStyle(.secondary)
+                    .lineSpacing(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
-}
 
-// MARK: - レシートの絵(文字ははっきり書かず、波線で表す)
+    // MARK: ページの点
 
-private struct HintReceiptIllustration: View {
-
-    private let receiptColor = Color(white: 0.85)
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-
-            ZStack {
-                // レシート本体
-                Rectangle()
-                    .fill(receiptColor)
-                    .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-
-                // 店名(太い波線)
-                WavyLine(waves: 1.0, amplitude: 0.5, lineWidth: 3.5)
-                    .frame(width: w * 0.30, height: h * 0.025)
-                    .position(x: w * 0.47, y: h * 0.05)
-
-                // 明細・合計(波線4本)
-                WavyLine(waves: 2.5, amplitude: 0.9, phase: 1.2)
-                    .frame(width: w * 0.58, height: h * 0.035)
-                    .position(x: w * 0.46, y: h * 0.22)
-                WavyLine(waves: 2.2, amplitude: 0.9, phase: 0.2)
-                    .frame(width: w * 0.52, height: h * 0.035)
-                    .position(x: w * 0.45, y: h * 0.28)
-                WavyLine(waves: 1.5, amplitude: 0.7, phase: 3.6)
-                    .frame(width: w * 0.60, height: h * 0.035)
-                    .position(x: w * 0.51, y: h * 0.33)
-                WavyLine(waves: 2.8, amplitude: 0.9, phase: 4.4)
-                    .frame(width: w * 0.51, height: h * 0.035)
-                    .position(x: w * 0.57, y: h * 0.38)
-
-                // 区切り線
-                Rectangle()
-                    .fill(Color.black)
-                    .frame(width: w * 0.78, height: 1)
-                    .position(x: w * 0.49, y: h * 0.50)
-
-                // 下の部分の、関係ない情報
-                Text("キャンペーン！")
-                    .font(.caption2)
-                    .foregroundStyle(.black)
-                    .position(x: w * 0.42, y: h * 0.57)
-
-                // 下の部分を白っぽくして、「使わない」ことを見せる
-                Rectangle()
-                    .fill(Color.white.opacity(0.65))
-                    .frame(width: w, height: h * 0.5)
-                    .position(x: w * 0.5, y: h * 0.75)
-
-                // 必要な部分の枠(緑)
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.green.opacity(0.08))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.green, lineWidth: 3)
-                    )
-                    .frame(width: w + 12, height: h * 0.46)
-                    .position(x: w * 0.5, y: h * 0.23)
-
-                // ラベル: 必要な部分
-                Label("ここだけ撮る", systemImage: "camera.fill")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.green, in: Capsule())
-                    .position(x: w * 0.5, y: 0)
-
-                // ラベル: 不要な部分
-                Label("写さない", systemImage: "xmark")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.red, in: Capsule())
-                    .position(x: w * 0.5, y: h * 0.76)
-            }
+    private var pageDots: some View {
+        HStack(spacing: 6) {
+            Capsule()
+                .fill(showsUnneeded ? Color(.systemGray3) : Color.primary)
+                .frame(width: showsUnneeded ? 8 : 22, height: 8)
+            Capsule()
+                .fill(showsUnneeded ? Color.primary : Color(.systemGray3))
+                .frame(width: showsUnneeded ? 22 : 8, height: 8)
         }
+        .accessibilityHidden(true)
     }
-}
 
-// MARK: - 波線(文字の代わり)
-
-private struct WavyLine: View {
-    var waves: Double              // 波の数
-    var amplitude: CGFloat = 0.8   // 波の高さ(0〜1)
-    var phase: Double = 0          // 波の始まりの位置
-    var lineWidth: CGFloat = 1.5
-
-    var body: some View {
-        GeometryReader { geo in
-            Path { path in
-                let steps = 80
-                for i in 0...steps {
-                    let t = Double(i) / Double(steps)
-                    let x = geo.size.width * CGFloat(t)
-                    let wave = CGFloat(sin(t * waves * 2 * .pi + phase))
-                    let y = geo.size.height / 2 + wave * (geo.size.height / 2) * amplitude
-                    if i == 0 {
-                        path.move(to: CGPoint(x: x, y: y))
-                    } else {
-                        path.addLine(to: CGPoint(x: x, y: y))
-                    }
+    // MARK: ボタン
+    
+    private var bottomButtons: some View {
+        HStack(spacing: 12) {
+            // 2つ目の説明のときだけ、1つ目の説明に戻るボタンを出す
+            if showsUnneeded {
+                Button {
+                    switchHint(toUnneeded: false)
+                } label: {
+                    Text("戻る")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color.primary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(Color(.systemGray5), in: RoundedRectangle(cornerRadius: 14))
                 }
+                .frame(width: 110)
+                .transition(.opacity)
             }
-            .stroke(
-                Color(white: 0.25),
-                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
-            )
+            
+            Button {
+                if showsUnneeded {
+                    dismiss()   // 2つ目の説明で押したら、画面を閉じる
+                } else {
+                    switchHint(toUnneeded: true)   // 1つ目の説明で押したら、次の説明へ
+                }
+            } label: {
+                Text("わかった")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Color(.systemBackground))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color.primary, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .accessibilityHint(showsUnneeded ? "この画面を閉じます" : "次の説明を表示します")
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .background(backgroundColor)
+    }
+    
+    /// 枠・説明・ボタンを、アニメーションで切り替える
+    private func switchHint(toUnneeded: Bool) {
+        withAnimation(.easeInOut(duration: 0.5)) {
+            showsUnneeded = toUnneeded
         }
     }
 }

@@ -255,6 +255,12 @@ struct TransactionCalendarView: View {
                 }
             }
             
+            Button(action: {
+                
+            }) {
+                Image(systemName: "receipt")
+            }
+            
             Spacer(minLength: 8)
             
             // 金額 + 支払方法

@@ -60,6 +60,17 @@ struct OverwriteRecordView: View {
             VStack {
                 List {
                     Section {
+                        LabeledContent("画像") {
+                            Button(action: {
+                                
+                            }) {
+                                Image(systemName: "receipt")
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 7)
+                    
+                    Section {
                         Picker("種類", selection: $type) {
                             Text("収入").tag(TransactionType.income)
                             Text("支出").tag(TransactionType.expense)
