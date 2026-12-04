@@ -50,6 +50,7 @@ struct ReceiptConfirmView: View {
     @State private var showCamera = false
     @State private var showSettings = false
     @State private var isReading = false
+    @State private var showHint = false
     
     @State private var showDismissAlert = false
     
@@ -115,6 +116,8 @@ struct ReceiptConfirmView: View {
                         }
                         .buttonStyle(.borderedProminent)
                     }
+                } header: {
+                    hintHeader
                 }
                 
                 Section {
@@ -132,6 +135,10 @@ struct ReceiptConfirmView: View {
             }
             .scrollDisabled(isAdjustingCrop)
             .scrollDismissesKeyboard(.interactively)
+            .sheet(isPresented: $showHint) {
+                ReceiptHintView()
+                    .interactiveDismissDisabled(true)
+            }
             .navigationTitle("読み取り結果の確認")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -191,6 +198,27 @@ struct ReceiptConfirmView: View {
                 onCancel: { showCamera = false }
             )
         }
+    }
+    // MARK: ヒントの見出し
+    
+    /// 画像の上の「うまく読み取れない場合」(押すとヒント画面が開く)
+    private var hintHeader: some View {
+        Button {
+            focusedField = nil
+            showHint = true
+        } label: {
+            HStack(spacing: 6) {
+                Text("うまく読み取れない場合")
+                    .font(.subheadline)
+                    .foregroundStyle(.gray)
+                Image(systemName: "lightbulb")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.orange)
+            }
+        }
+        .buttonStyle(.plain)
+        .textCase(nil)
+        .accessibilityLabel("うまく読み取れない場合のヒントを見る")
     }
     
     // MARK: 各項目の行

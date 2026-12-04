@@ -73,15 +73,6 @@ struct ReceiptCameraView: View {
                 Button("キャンセル") { onCancel() }
                     .foregroundStyle(.white)
                 Spacer()
-                Button {
-                    showHint = true
-                } label: {
-                    Image(systemName: "lightbulb")
-                        .font(.title3)
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("撮り方のコツを見る")
                 if camera.hasFlash {
                     Button {
                         flashOn.toggle()

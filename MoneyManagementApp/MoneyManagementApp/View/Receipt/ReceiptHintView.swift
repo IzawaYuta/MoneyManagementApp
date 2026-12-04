@@ -325,18 +325,20 @@ struct ReceiptHintView: View {
                 }
                 .frame(width: 110)
                 .transition(.opacity)
+                .buttonStyle(.plain)
             }
             
             Button {
                 advance()
             } label: {
-                Text("わかった")
+                Text(step == .trimming ? "完了" : "わかった")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(Color(.systemBackground))
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .background(Color.primary, in: RoundedRectangle(cornerRadius: 14))
             }
+            .buttonStyle(.plain)
             .accessibilityHint(step == .trimming ? "この画面を閉じます" : "次の説明を表示します")
         }
         .padding(.horizontal, 24)
