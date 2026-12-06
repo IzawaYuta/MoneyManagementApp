@@ -172,31 +172,175 @@ struct AmountDisplay: View {
 }
 
 // MARK: - クイック金額ボタン
-/// タップするたびに、押した金額を入力中の金額へ加算する。
 struct QuickAmountButtons: View {
     @Binding var priceText: String
-    let design: ButtonDesign
+    @Binding var calc: AmountCalculator
     
-    private let amounts = [100, 500, 1000, 5000]
+    private static let spacing: CGFloat = 12
+    private static let minKeyHeight: CGFloat = 30
+    private static let maxKeyHeight: CGFloat = 80
+    
+    private let activeColor = Color(red: 200.0 / 255.0, green: 220.0 / 255.0, blue: 255.0 / 255.0)
+    
+    /// 1キー分の大きさ(幅・高さ)
+    private struct KeySize {
+        let width: CGFloat
+        let height: CGFloat
+    }
     
     var body: some View {
-        HStack(spacing: 12) {
-            ForEach(amounts, id: \.self) { amount in
-                Button {
-                    priceText = String((Int(priceText) ?? 0) + amount)
-                } label: {
-                    Text(amount.formatted())
-                        .font(.system(size: 15, design: .rounded))
-                        .foregroundStyle(.black.opacity(0.8))
-                        .frame(maxWidth: .infinity)
-                        .padding(10)
+        GeometryReader { proxy in
+            let size = KeySize(
+                width: (proxy.size.width - Self.spacing * 4) / 5,
+                height: min(
+                    Self.maxKeyHeight,
+                    max(Self.minKeyHeight, (proxy.size.height - Self.spacing * 3) / 4)
+                )
+            )
+            
+            HStack(alignment: .top, spacing: Self.spacing) {
+                // 左: 数字と演算子(4列)
+                VStack(spacing: Self.spacing) {
+                    HStack(spacing: Self.spacing) {
+                        sized(digitKey(7), size)
+                        sized(digitKey(8), size)
+                        sized(digitKey(9), size)
+                        sized(operatorKey("÷", .divide, id: "divide"), size)
+                    }
+                    HStack(spacing: Self.spacing) {
+                        sized(digitKey(4), size)
+                        sized(digitKey(5), size)
+                        sized(digitKey(6), size)
+                        sized(operatorKey("×", .multiply, id: "multiply"), size)
+                    }
+                    HStack(spacing: Self.spacing) {
+                        sized(digitKey(1), size)
+                        sized(digitKey(2), size)
+                        sized(digitKey(3), size)
+                        sized(operatorKey("−", .minus, id: "minus"), size)
+                    }
+                    HStack(spacing: Self.spacing) {
+                        sized(digitKey(0), size)
+                        sized(doubleZeroKey, size, cols: 2)
+                        sized(operatorKey("+", .plus, id: "plus"), size)
+                    }
                 }
-                .quickAmountStyle(design)
-                .accessibilityIdentifier("home.quickAmount.\(amount)")
+                
+                // 右端: AC・取り消し・＝(＝は2段分)
+                VStack(spacing: Self.spacing) {
+                    sized(allClearKey, size)
+                    sized(backspaceKey, size)
+                    sized(equalsKey, size, rows: 2)
+                }
             }
         }
+        .frame(
+            minHeight: Self.minKeyHeight * 4 + Self.spacing * 3,
+            maxHeight: Self.maxKeyHeight * 4 + Self.spacing * 3
+        )
         .padding(.top, 5)
         .padding(.horizontal, 20)
+        // 標準キーボードなどで外から金額が変わったら、入力中の計算は捨てる
+        .onChange(of: priceText) {
+            guard calc.hasInput, priceText != String(calc.shown) else { return }
+            calc = AmountCalculator()
+        }
+    }
+    
+    // MARK: キーの大きさ
+    /// cols列分・rows段分の大きさにする(間のすき間も含める)
+    private func sized<V: View>(_ view: V, _ size: KeySize, cols: CGFloat = 1, rows: CGFloat = 1) -> some View {
+        view.frame(
+            width: size.width * cols + Self.spacing * (cols - 1),
+            height: size.height * rows + Self.spacing * (rows - 1)
+        )
+    }
+    
+    // MARK: キーの部品
+    private func digitKey(_ digit: Int) -> some View {
+        key(id: "\(digit)", action: {
+            calc.tapDigit(digit)
+            syncPrice()
+        }) {
+            Text("\(digit)")
+        }
+    }
+    
+    private func operatorKey(_ title: String, _ target: CalcOperator, id: String) -> some View {
+        key(id: id, isActive: calc.op == target, action: {
+            calc.tapOperator(target, currentAmount: Int(priceText) ?? 0)
+            syncPrice()
+        }) {
+            Text(title)
+        }
+    }
+    
+    private var doubleZeroKey: some View {
+        key(id: "00", action: tapDoubleZero) {
+            Text("00")
+        }
+    }
+    
+    private var allClearKey: some View {
+        key(id: "ac", action: tapAllClear) {
+            Text("AC")
+        }
+    }
+    
+    private var backspaceKey: some View {
+        key(id: "delete", action: {
+            calc.tapBackspace(currentAmount: Int(priceText) ?? 0)
+            syncPrice()
+        }) {
+            Image(systemName: "delete.left")
+        }
+    }
+    
+    private var equalsKey: some View {
+        key(id: "equals", action: tapEquals) {
+            Text("＝")
+        }
+    }
+    
+    private func key<Label: View>(
+        id: String,
+        isActive: Bool = false,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            label()
+                .font(.system(size: 22, design: .rounded))
+                .foregroundStyle(.black.opacity(0.8))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .buttonStyle(RaisedButtonStyle(cornerRadius: 20, fillColor: isActive ? activeColor : .white))
+        .accessibilityIdentifier("home.key.\(id)")
+    }
+    
+    // MARK: 金額への反映
+    private func syncPrice() {
+        priceText = String(calc.shown)
+    }
+    
+    /// ＝: 演算子を押しているときだけ、結果を金額に出す
+    private func tapEquals() {
+        guard calc.isPending else { return }
+        priceText = String(calc.result)
+        calc = AmountCalculator()
+    }
+    
+    /// 00: 数を入力しているとき(0のままでないとき)だけ、末尾に0を2つ足す
+    private func tapDoubleZero() {
+        guard calc.operand != 0 else { return }
+        calc.tapDoubleZero()
+        syncPrice()
+    }
+    
+    /// AC: 入力中の計算と金額を、すべて消す
+    private func tapAllClear() {
+        calc = AmountCalculator()
+        priceText = ""
     }
 }
 
@@ -261,10 +405,10 @@ struct SelectionCard: View {
                 HStack(spacing: 4) {
                     Spacer(minLength: 0)
                     Text(value)
-                        .font(.system(size: 25, weight: .semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.black.opacity(0.7))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.45)
+                        .minimumScaleFactor(0.7)
                     Image(systemName: "chevron.right")
                         .font(.caption)
                         .foregroundStyle(.tertiary)

@@ -28,6 +28,7 @@ struct Home: View {
     @State private var selectedDate = Date()
     @State private var onTapDate: Bool = false
     @State private var priceTextField = ""
+    @State private var calc = AmountCalculator()
     @State private var showZeroAmountAlert = false
     @State private var memoTextField = ""
     
@@ -58,7 +59,8 @@ struct Home: View {
                 VStack(spacing: 20) {
                     topSection
                     inputSheet
-                    Spacer()
+                    QuickAmountButtons(priceText: $priceTextField, calc: $calc)
+                        .layoutPriority(1)
                     InputActionButtons(
                         accentColor: accentColor,
                         design: buttonDesign,
@@ -181,15 +183,13 @@ struct Home: View {
         selectedTransactionType == .expense ? Color(red: 241.0 / 255.0, green: 237.0 / 255.0, blue: 235.0 / 255.0) : Color(red: 233.0 / 255.0, green: 241.0 / 255.0, blue: 255.0 / 255.0)
     }
     
-    // MARK: 上部(日付・金額・クイック金額ボタン)
+    // MARK: 上部(金額)
     private var topSection: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 10) {
             AmountDisplay(text: $priceTextField, focus: $focusedField, color: amountColor, imageName: imageName)
-            
-            QuickAmountButtons(priceText: $priceTextField, design: buttonDesign)
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .padding(.top, -13)
+        .padding(.top, -30)
     }
     
     // MARK: 金額の色
@@ -247,6 +247,7 @@ struct Home: View {
                 .shadow(color: .black.opacity(0.05), radius: 10, y: 2)
         }
         .padding(.horizontal, 10)
+        .padding(.vertical, -10)
     }
     
     // MARK: 収入/支出の切り替え
@@ -266,6 +267,8 @@ struct Home: View {
     /// 金額が0円(空を含む)ならアラートを出して保留し、それ以外は保存する
     /// - Returns: 保存したら true、アラートを出して保留したら false
     private func requestSave() -> Bool {
+        // 「＝」を押していない入力があるときは、何もしない
+        if calc.isPending { return false }
         focusedField = nil
         if TransactionService.isZeroAmount(priceTextField) {
             showZeroAmountAlert = true
@@ -299,6 +302,7 @@ struct Home: View {
     }
     
     private func clearButton() {
+        calc = AmountCalculator()
         selectedDate = Date()
         pendingReceiptImage = nil
         priceTextField = ""
@@ -331,6 +335,7 @@ struct Home: View {
     }
     
     private func applyUsualRecord(_ record: UsualRecord) {
+        calc = AmountCalculator()
         priceTextField = String(record.amount)
         memoTextField = record.memo
         if let type = TransactionType(rawValue: record.typeRaw) {
@@ -358,6 +363,7 @@ struct Home: View {
     
     /// 確認画面で「確定」されたときに、入力欄へ反映する
     private func applyReceiptInput(_ input: ReceiptInput) {
+        calc = AmountCalculator()          
         selectedTransactionType = input.type
         selectedDate = input.date
         priceTextField = input.amount.map(String.init) ?? ""

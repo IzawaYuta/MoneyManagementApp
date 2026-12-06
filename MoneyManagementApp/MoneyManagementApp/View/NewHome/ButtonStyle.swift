@@ -6,6 +6,7 @@ import SwiftUI
 struct RaisedButtonStyle: ButtonStyle {
     
     var cornerRadius: CGFloat = 14
+    var fillColor: Color = .white
     var normalShadowRadius: CGFloat = 1
     var pressedShadowRadius: CGFloat = 0.5
     var x: CGFloat = 3
@@ -18,7 +19,7 @@ struct RaisedButtonStyle: ButtonStyle {
         configuration.label
             .background {
                 RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(Color.white)
+                    .fill(fillColor)
                     .shadow(
                         color: .black.opacity(isPressed ? 0.1 : 0.3),
                         radius: isPressed ? pressedShadowRadius : normalShadowRadius,
