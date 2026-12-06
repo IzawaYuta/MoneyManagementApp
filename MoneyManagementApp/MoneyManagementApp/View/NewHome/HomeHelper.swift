@@ -109,20 +109,33 @@ struct DatePickerSheet: View {
 struct AmountDisplay: View {
     @Binding var text: String
     var focus: FocusState<Field?>.Binding
+    let color: Color
+    let imageName: String
     
     var body: some View {
         ZStack {
             Text(Decimal(string: text) ?? 0, format: .currency(code: "JPY"))
                 .font(.system(size: 50, weight: .bold, design: .rounded))
                 .contentTransition(.numericText())
-                .animation(.snappy, value: text)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     focus.wrappedValue = .price
                 }
                 .accessibilityIdentifier("home.amountText")
+                .overlay(alignment: .leading) {
+                    Image(systemName: imageName)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(color)
+                        .frame(width: 26, height: 26)
+                        .background(color.opacity(0.15))
+                        .clipShape(Circle())
+                        .animation(.easeInOut(duration: 0.2), value: imageName)
+                        .offset(x: -36)
+                }
+                .animation(.snappy, value: text)
             
             TextField("", text: $text)
+                .hidden()
                 .keyboardType(.numberPad)
                 .focused(focus, equals: .price)
                 .foregroundColor(.clear)
@@ -162,6 +175,7 @@ struct AmountDisplay: View {
 /// タップするたびに、押した金額を入力中の金額へ加算する。
 struct QuickAmountButtons: View {
     @Binding var priceText: String
+    let design: ButtonDesign
     
     private let amounts = [100, 500, 1000, 5000]
     
@@ -177,7 +191,7 @@ struct QuickAmountButtons: View {
                         .frame(maxWidth: .infinity)
                         .padding(10)
                 }
-                .buttonStyle(RaisedButtonStyle(cornerRadius: 10))
+                .quickAmountStyle(design)
                 .accessibilityIdentifier("home.quickAmount.\(amount)")
             }
         }
@@ -198,15 +212,20 @@ struct SelectionDate: View {
             onTapDatePicker.toggle()
         }) {
             HStack {
+                Image(systemName: "calendar")
                 Text("日付")
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(selectedDate, format: .dateTime.year().month().day())
                     .environment(\.locale, Locale(identifier: "ja_JP"))
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
             }
             .padding(.vertical, 5)
             .padding(.horizontal, 15)
             .frame(height: 50)
-            .customBackground(cornerRadius: 30)
+            .outlineBackground(cornerRadius: 30)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home.dateButton")
@@ -224,31 +243,41 @@ struct SelectionDate: View {
 /// 上に小さなタイトル、右寄せで選択中の値を表示するカード。角の丸みは `corners` で指定する。
 struct SelectionCard: View {
     let title: String
+    let systemImage: String
     let value: String
     let corners: RectangleCornerRadii
     let action: () -> Void
     
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(value)
-                    .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(.black.opacity(0.7))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.45)
-                    .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: systemImage)
+                        .foregroundStyle(.secondary)
+                    Text(title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 4) {
+                    Spacer(minLength: 0)
+                    Text(value)
+                        .font(.system(size: 25, weight: .semibold))
+                        .foregroundStyle(.black.opacity(0.7))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.45)
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(height: 30)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 15)
             .padding(.vertical, 10)
-            .frame(height: 64)
-//            .cardBackground(UnevenRoundedRectangle(cornerRadii: corners))
+            .frame(height: 80)
         }
         .buttonStyle(.plain)
-        .customBackground()
+        .outlineBackground(cornerRadius: 30)
     }
 }
 
@@ -277,7 +306,7 @@ struct MemoCard: View {
         .padding(.vertical, 5)
         .padding(.horizontal, 15)
         .frame(height: 50)
-        .customBackground(cornerRadius: 30)
+        .outlineBackground(cornerRadius: 30)
     }
 }
 
@@ -325,7 +354,7 @@ struct UsualRecordCard: View {
         .padding(.vertical, 5)
         .padding(.horizontal, 15)
         .frame(height: 50)
-        .customBackground(cornerRadius: 30)
+        .outlineBackground(cornerRadius: 30)
     }
 }
 
@@ -446,6 +475,7 @@ struct UsualRecordRow: View {
 struct InputActionButtons: View {
     
     let accentColor: Color
+    let design: ButtonDesign
     let onConfirm: () -> Bool
     let onClear: () -> Void
     
@@ -471,7 +501,7 @@ struct InputActionButtons: View {
                 ZStack {
                     Text("確定")
                         .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(design == .flat ? .white : .black)
                         .offset(x: isShowingCheck ? -220 : 0)
                         .opacity(isShowingCheck ? 0 : 1)
                     
@@ -485,13 +515,10 @@ struct InputActionButtons: View {
                 .frame(height: 35)
                 .clipped()
             }
-            .frame(width: 220)
-            .buttonStyle(CustomButtonStyle(accentColor: accentColor))
-            .disabled(isShowingCheck)
-            
+            .frame(maxWidth: .infinity)
+            .confirmStyle(design, accentColor: accentColor)
             .disabled(isShowingCheck)
             .accessibilityIdentifier("home.confirmButton")
-            
             
             Button(action: onClear) {
                 Text("クリア")
@@ -500,10 +527,8 @@ struct InputActionButtons: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 35)
             }
-            .frame(maxWidth: .infinity)
-            .buttonStyle(CustomButtonStyle(accentColor: accentColor))
-            
-            .buttonStyle(CustomButtonStyle(accentColor: accentColor))
+            .frame(width: 120)
+            .clearStyle(design, accentColor: accentColor)
             .accessibilityIdentifier("home.clearButton")
         }
     }
@@ -539,6 +564,98 @@ extension View {
         self.modifier(
             CustomBackground(cornerRadius: cornerRadius)
         )
+    }
+}
+
+// MARK: - ボタンのデザイン切り替え
+/// .flat = 平らなUI / .sink = 沈み込むUI。Home の `buttonDesign` を変えるだけで切り替わる。
+enum ButtonDesign {
+    case flat
+    case sink
+}
+
+// MARK: - 平らなボタン(クイック金額ボタン用)
+struct FlatQuickAmountButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                Capsule()
+                    .fill(Color.white)
+                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// MARK: - 平らなボタン(確定・クリア用)
+struct FlatActionButtonStyle: ButtonStyle {
+    enum Kind { case confirm, clear }
+    let kind: Kind
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(10)
+            .background {
+                switch kind {
+                case .confirm:
+                    Capsule()
+                        .fill(Color(red: 34.0 / 255.0, green: 34.0 / 255.0, blue: 38.0 / 255.0))
+                case .clear:
+                    Capsule()
+                        .fill(Color.white)
+                        .stroke(Color(uiColor: .systemGray3), lineWidth: 2)
+                }
+            }
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// MARK: - 行の背景(枠線のみ・影なし)
+struct OutlineBackground: ViewModifier {
+    var cornerRadius: CGFloat = 30
+    
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(.white)
+                    .stroke(Color(uiColor: .systemGray5), lineWidth: 1)
+            }
+    }
+}
+
+extension View {
+    func outlineBackground(cornerRadius: CGFloat = 30) -> some View {
+        modifier(OutlineBackground(cornerRadius: cornerRadius))
+    }
+    
+    /// クイック金額ボタンのスタイル(沈み込むUIは既存の RaisedButtonStyle をそのまま使う)
+    @ViewBuilder
+    func quickAmountStyle(_ design: ButtonDesign) -> some View {
+        switch design {
+        case .flat: self.buttonStyle(FlatQuickAmountButtonStyle())
+        case .sink: self.buttonStyle(RaisedButtonStyle(cornerRadius: 30))
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func confirmStyle(_ design: ButtonDesign, accentColor: Color) -> some View {
+        switch design {
+        case .flat: self.buttonStyle(FlatActionButtonStyle(kind: .confirm))
+        case .sink: self.buttonStyle(CustomButtonStyle(accentColor: accentColor))
+        }
+    }
+    
+    @ViewBuilder
+    func clearStyle(_ design: ButtonDesign, accentColor: Color) -> some View {
+        switch design {
+        case .flat: self.buttonStyle(FlatActionButtonStyle(kind: .clear))
+        case .sink: self.buttonStyle(CustomButtonStyle(accentColor: accentColor))
+        }
     }
 }
 

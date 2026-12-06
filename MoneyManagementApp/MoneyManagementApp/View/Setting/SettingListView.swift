@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingListView: View {
     
     @State private var showMailView = false
+    @State private var showFixedCostListView: Bool = false
     
     let privacyPolicyURL: String = "https://wooded-starburst-67e.notion.site/3e3e36f7a27180b6b7fef0d8dbcca9ec?source=copy_link"
     
@@ -12,6 +13,12 @@ struct SettingListView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    NavigationLink("固定日") {
+                        FixedCostListView()
+                    }
+                }
+                
                 Section {
                     HStack {
                         Link(
@@ -22,7 +29,7 @@ struct SettingListView: View {
                         
                         Spacer()
                         
-                        Image(systemName: "arrow.up.right.square")
+                        Image(systemName: "arrow.up.forward")
                             .foregroundColor(Color.gray)
                     }
                     
@@ -35,13 +42,16 @@ struct SettingListView: View {
                         
                         Spacer()
                         
-                        Image(systemName: "envelope")
+                        Image(systemName: "arrow.up.forward")
                             .foregroundColor(Color.gray)
                     }
                 }
             }
             .navigationTitle("サポート")
             .navigationBarTitleDisplayMode(.inline)
+            .fullScreenCover(isPresented: $showFixedCostListView) {
+                FixedCostListView()
+            }
         }
     }
 }

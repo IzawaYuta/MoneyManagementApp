@@ -41,8 +41,8 @@ struct Home: View {
     @State private var receiptConfirmation: ReceiptConfirmation?
     @State private var pendingReceiptImage: UIImage?
     
-    /// 下の白いシートが画面の高さに占める割合
-    private let sheetHeightRatio: CGFloat = 0.75
+    /// ボタンのデザイン(.flat = 平ら / .sink = 沈み込む)
+    private let buttonDesign: ButtonDesign = .flat
     
     // 追加するプロパティ
     @State private var selectedUsualRecordID: UUID?
@@ -53,11 +53,20 @@ struct Home: View {
     
     var body: some View {
         NavigationStack {
-            GeometryReader { geometry in
-                ZStack(alignment: .bottom) {
-                    backgroundGradient
+            ZStack {
+                backgroundColor
+                VStack(spacing: 20) {
                     topSection
-                    inputSheet(height: geometry.size.height * sheetHeightRatio)
+                    inputSheet
+                    Spacer()
+                    InputActionButtons(
+                        accentColor: accentColor,
+                        design: buttonDesign,
+                        onConfirm: { requestSave() },
+                        onClear: { clearButton() }
+                    )
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 16)
                 }
             }
             .toolbar {
@@ -122,6 +131,13 @@ struct Home: View {
     }
     
     // MARK: 背景
+    /// 白に、ほんの少しだけ肌色を足した色
+    private var backgroundColor: some View {
+        Color(red: 252.0 / 255.0, green: 248.0 / 255.0, blue: 245.0 / 255.0)
+            .ignoresSafeArea()
+    }
+    
+    // MARK: 背景
     private var backgroundGradient: some View {
         //        LinearGradient(
         //            colors: selectedTransactionType == .expense
@@ -168,77 +184,69 @@ struct Home: View {
     // MARK: 上部(日付・金額・クイック金額ボタン)
     private var topSection: some View {
         VStack(spacing: 20) {
-            AmountDisplay(text: $priceTextField, focus: $focusedField)
+            AmountDisplay(text: $priceTextField, focus: $focusedField, color: amountColor, imageName: imageName)
             
-            QuickAmountButtons(priceText: $priceTextField)
+            QuickAmountButtons(priceText: $priceTextField, design: buttonDesign)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, alignment: .top)
         .padding(.top, -13)
     }
     
-    // MARK: 下部の白いシート(カテゴリー・支払方法・メモ・ボタン)
-    private func inputSheet(height: CGFloat) -> some View {
-        ZStack(alignment: .top) {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 45,
-                topTrailingRadius: 45
-            )
-            .fill(.white)
-            .ignoresSafeArea(edges: .bottom)
-            
-            VStack(spacing: 12) {
-                SelectionDate(selectedDate: $selectedDate, onTapDatePicker: $onTapDate)
-                HStack(spacing: 12) {
-                    SelectionCard(title: "カテゴリー", value: selectedCategory?.name ?? "あいうえお", corners: .categoryCard) {
-                        showCategorySelectionView.toggle()
-                    }
-                    .accessibilityIdentifier("home.categoryCard")
-                    .fullScreenCover(isPresented: $showCategorySelectionView) {
-                        CategorySelectionView(
-                            selectedCategoryID: $selectedCategoryID
-                        )
-                        .interactiveDismissDisabled(true)
-                    }
-                    SelectionCard(title: "支払方法", value: selectedPaymentMethod?.name ?? "あいうえおかきくけこさしすせそたちつてと", corners: .paymentCard) {
-                        showPaymentMethodView.toggle()
-                    }
-                    .accessibilityIdentifier("home.paymentCard")
-                    .fullScreenCover(isPresented: $showPaymentMethodView) {
-                        PaymentMethodView(selectedPaymentMethodID: $selectedPaymentMethodID)
-                    }
+    // MARK: 金額の色
+    /// 支出は赤、収入は青
+    private var amountColor: Color {
+        selectedTransactionType == .expense ? .red : .blue
+    }
+    
+    private var imageName: String {
+        selectedTransactionType == .expense ? "arrow.down.forward" : "arrow.up.forward"
+    }
+    
+    // MARK: 白いシート(日付・カテゴリー・支払方法・メモ・いつもの収支)
+    private var inputSheet: some View {
+        VStack(spacing: 12) {
+            SelectionDate(selectedDate: $selectedDate, onTapDatePicker: $onTapDate)
+            HStack(spacing: 12) {
+                SelectionCard(title: "カテゴリー", systemImage: "square.grid.2x2", value: selectedCategory?.name ?? "あいうえお", corners: .categoryCard) {
+                    showCategorySelectionView.toggle()
                 }
-                
-                MemoCard(text: $memoTextField, focus: $focusedField)
-                
-                UsualRecordCard(
-                    selectedTitle: selectedUsualRecord?.title,
-                    onOpenList: { showUsualRecordSheet = true },
-                )
-                .fullScreenCover(isPresented: $showUsualRecordSheet) {
-                    UsualRecordCardSheet(
-                        records: usualRecords,
-                        onApply: { applyUsualRecord($0) },
-                        onDelete: { modelContext.delete($0) }
+                .accessibilityIdentifier("home.categoryCard")
+                .fullScreenCover(isPresented: $showCategorySelectionView) {
+                    CategorySelectionView(
+                        selectedCategoryID: $selectedCategoryID
                     )
+                    .interactiveDismissDisabled(true)
                 }
-                
-                Spacer()
-                
-                InputActionButtons(
-                    accentColor: accentColor,
-                    onConfirm: {
-                        requestSave()
-                    },
-                    onClear: {
-                        clearButton()
-                    }
-                )
-                .padding(.bottom, 16)
+                SelectionCard(title: "支払方法", systemImage: "creditcard", value: selectedPaymentMethod?.name ?? "あいうえおかきくけこさしすせそたちつてと", corners: .paymentCard) {
+                    showPaymentMethodView.toggle()
+                }
+                .accessibilityIdentifier("home.paymentCard")
+                .fullScreenCover(isPresented: $showPaymentMethodView) {
+                    PaymentMethodView(selectedPaymentMethodID: $selectedPaymentMethodID)
+                }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
+            
+            MemoCard(text: $memoTextField, focus: $focusedField)
+            
+            UsualRecordCard(
+                selectedTitle: selectedUsualRecord?.title,
+                onOpenList: { showUsualRecordSheet = true },
+            )
+            .fullScreenCover(isPresented: $showUsualRecordSheet) {
+                UsualRecordCardSheet(
+                    records: usualRecords,
+                    onApply: { applyUsualRecord($0) },
+                    onDelete: { modelContext.delete($0) }
+                )
+            }
         }
-        .frame(height: height)
+        .padding(20)
+        .background {
+            RoundedRectangle(cornerRadius: 40)
+                .fill(.white)
+                .shadow(color: .black.opacity(0.05), radius: 10, y: 2)
+        }
+        .padding(.horizontal, 10)
     }
     
     // MARK: 収入/支出の切り替え
