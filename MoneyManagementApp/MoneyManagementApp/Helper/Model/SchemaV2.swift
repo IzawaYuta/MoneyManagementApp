@@ -29,6 +29,11 @@ enum SchemaV2: VersionedSchema {
         var paymentMethodType: PaymentType?
         var paymentMethodMemo: String?
         
+        /// レシート画像(切り出したあとの画像)。大きいので、データベースの外のファイルとして保存される
+        @Attribute(.externalStorage) var receiptImageData: Data?
+        /// 一覧に出す小さいレシート画像
+        var receiptThumbnailData: Data?
+        
         init(
             date: Date = Date(),
             amount: Int = 0,

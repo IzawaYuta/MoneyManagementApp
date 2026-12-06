@@ -15,6 +15,7 @@ struct ReceiptInput {
     var date: Date
     var amount: Int?
     var memo: String
+    var image: UIImage
 }
 
 // MARK: - 確認画面
@@ -333,9 +334,16 @@ struct ReceiptConfirmView: View {
             type: type,
             date: date,
             amount: Int(amountText),
-            memo: memo
+            memo: memo,
+            image: croppedImage()
         ))
         dismiss()
+    }
+    
+    /// 調整した範囲で切り出した画像(範囲を調整していなければ、撮ったままの画像)
+    private func croppedImage() -> UIImage {
+        guard cropRect != ReceiptCropEditor.fullRect else { return image }
+        return image.cropped(toNormalized: cropRect) ?? image
     }
     
     /// もう一度撮った画像に入れ替えて、読み取る(範囲は元に戻す)

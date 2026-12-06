@@ -267,7 +267,7 @@ struct TransactionCalendarView: View {
             .accessibilityIdentifier("calendar.transactionRow")
             
             // レシートの画像(あるときだけ): 押すと、画像だけを見る画面
-            if let thumbnail = ReceiptImageStore.thumbnail(for: transaction.id) {
+            if let thumbnail = transaction.receiptThumbnail {
                 Button {
                     openReceipt(for: transaction)
                 } label: {
@@ -308,7 +308,7 @@ struct TransactionCalendarView: View {
     
     /// レシートの大きい画像を読み込んで、画像だけの画面を開く
     private func openReceipt(for transaction: Transaction) {
-        guard let image = ReceiptImageStore.loadFull(for: transaction.id) else { return }
+        guard let image = transaction.receiptImage else { return }
         viewingReceipt = ReceiptViewerItem(image: image)
     }
     
@@ -403,8 +403,8 @@ struct TransactionCalendarView: View {
     )
     context.insert(lunch)
     
-    // 仮のレシート画像を保存して、一覧に画像を出す
-    try? ReceiptImageStore.save(previewReceiptImage(), for: lunch.id)
+    // 仮のレシート画像を付けて、一覧に画像を出す
+    lunch.setReceiptImage(previewReceiptImage())
     
     context.insert(
         Transaction(

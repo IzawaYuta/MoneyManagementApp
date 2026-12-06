@@ -30,6 +30,12 @@ struct OverwriteRecordView: View {
     @State private var showPaymentMethodSelectionView: Bool = false
     @State private var showZeroAmountAlert: Bool = false
     
+    // レシート画像(「上書きする」を押すまで、保存はしない)
+    @State private var receiptImage: UIImage?
+    @State private var receiptChanged: Bool = false
+    @State private var showReceiptEditor: Bool = false
+    @State private var showReceiptCamera: Bool = false
+    
     init(transaction: Transaction) {
         self.transaction = transaction
         _type = State(initialValue: transaction.type)
@@ -38,6 +44,7 @@ struct OverwriteRecordView: View {
         _selectedCategoryID = State(initialValue: transaction.categoryID)
         _selectedPaymentMethodID = State(initialValue: transaction.paymentMethodID)
         _memoTextField = State(initialValue: transaction.memo ?? "")
+        _receiptImage = State(initialValue: transaction.receiptImage)
     }
     
     /// 入力文字列を「¥1,280」の形に整える(数字以外は無視、最大9桁)
@@ -60,11 +67,38 @@ struct OverwriteRecordView: View {
             VStack {
                 List {
                     Section {
-                        LabeledContent("画像") {
-                            Button(action: {
-                                
-                            }) {
-                                Image(systemName: "receipt")
+                        HStack {
+                            Text("画像")
+                            Spacer()
+                            if let receiptImage {
+                                // 画像がある: 押すと、トリミング・取り直しの画面
+                                Button {
+                                    showReceiptEditor = true
+                                } label: {
+                                    Image(uiImage: receiptImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .strokeBorder(Color.black.opacity(0.15), lineWidth: 0.5)
+                                        )
+                                        .padding(.vertical, -7)
+                                }
+                                .accessibilityLabel("レシート画像を編集")
+                                .accessibilityIdentifier("overwrite.receiptButton")
+                            } else {
+                                // 画像がない: 押すと、カメラが開く
+                                Button {
+                                    showReceiptCamera = true
+                                } label: {
+                                    Label("撮影する", systemImage: "camera")
+                                        .foregroundStyle(.black)
+                                        .lineLimit(1)
+//                                        .fixedSize()
+                                }
+                                .accessibilityIdentifier("overwrite.receiptCameraButton")
                             }
                         }
                     }
@@ -111,7 +145,7 @@ struct OverwriteRecordView: View {
                             TextField("¥0", text: $priceTextField)
                                 .multilineTextAlignment(.trailing)
                                 .keyboardType(.numberPad)
-                                .accessibilityIdentifier("overwrite.amountField")   
+                                .accessibilityIdentifier("overwrite.amountField")
                                 .onChange(of: priceTextField) { _, newValue in
                                     let formatted = Self.formatPrice(newValue)
                                     if formatted != newValue {
@@ -148,7 +182,7 @@ struct OverwriteRecordView: View {
                                 Text(selectedPaymentMethod?.name ?? transaction.paymentMethodName ?? "未選択")
                                     .tint((transaction.paymentMethodName == nil) ? .gray : .black)
                             }
-                            .accessibilityIdentifier("overwrite.paymentButton") 
+                            .accessibilityIdentifier("overwrite.paymentButton")
                             .sheet(isPresented: $showPaymentMethodSelectionView) {
                                 PaymentMethodView(selectedPaymentMethodID: $selectedPaymentMethodID)
                             }
@@ -163,6 +197,7 @@ struct OverwriteRecordView: View {
                     .padding(.horizontal, 7)
                 }
                 .padding(.horizontal, 3)
+                .listSectionSpacing(27)
                 
                 VStack(alignment: .center, spacing: 18) {
                     Button(action: {
@@ -213,7 +248,7 @@ struct OverwriteRecordView: View {
                     }) {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityIdentifier("overwrite.closeButton")  
+                    .accessibilityIdentifier("overwrite.closeButton")
                 }
             }
             .alert("変更を破棄", isPresented: $showCancelAlert) {
@@ -222,6 +257,24 @@ struct OverwriteRecordView: View {
             } message: {
                 Text("変更を破棄しますか？")
             }
+            .fullScreenCover(isPresented: $showReceiptEditor) {
+                if let currentImage = receiptImage {
+                    ReceiptEditView(image: currentImage) { newImage in
+                        receiptImage = newImage
+                        receiptChanged = true
+                    }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showReceiptCamera) {
+            ReceiptCameraView(
+                onScan: { image in
+                    showReceiptCamera = false
+                    receiptImage = image
+                    receiptChanged = true
+                },
+                onCancel: { showReceiptCamera = false }
+            )
         }
     }
     
@@ -244,7 +297,8 @@ struct OverwriteRecordView: View {
             amountText: priceTextField,
             memo: memoTextField,
             category: selectedCategory,
-            paymentMethod: selectedPaymentMethod
+            paymentMethod: selectedPaymentMethod,
+            newReceiptImage: receiptChanged ? receiptImage : nil
         )
         dismiss()
     }
@@ -259,6 +313,30 @@ extension Date {
     }
 }
 
-#Preview {
-    OverwriteRecordView(transaction: Transaction())
+#Preview("画像あり") {
+    let container = try! ModelContainer(
+        for: Transaction.self, Category.self, PaymentMethod.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    )
+    let transaction = Transaction()
+    container.mainContext.insert(transaction)
+    
+    // この記録に、仮のレシート画像を付ける
+    transaction.setReceiptImage(ReceiptImageStore.previewImage())
+    
+    return OverwriteRecordView(transaction: transaction)
+        .modelContainer(container)
 }
+
+#Preview("画像なし") {
+    let container = try! ModelContainer(
+        for: Transaction.self, Category.self, PaymentMethod.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    )
+    let transaction = Transaction()
+    container.mainContext.insert(transaction)
+    
+    return OverwriteRecordView(transaction: transaction)
+        .modelContainer(container)
+}
+

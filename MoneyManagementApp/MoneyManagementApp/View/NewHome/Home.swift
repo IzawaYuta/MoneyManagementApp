@@ -39,6 +39,7 @@ struct Home: View {
     @State private var showReceiptCamera = false
     @State private var isReadingReceipt = false
     @State private var receiptConfirmation: ReceiptConfirmation?
+    @State private var pendingReceiptImage: UIImage?
     
     /// 下の白いシートが画面の高さに占める割合
     private let sheetHeightRatio: CGFloat = 0.75
@@ -276,10 +277,12 @@ struct Home: View {
                 memo: memoTextField,
                 category: selectedCategory,
                 paymentMethod: selectedPaymentMethod,
+                receiptImage: pendingReceiptImage,
                 in: modelContext
             )
             priceTextField = ""
             memoTextField = ""
+            pendingReceiptImage = nil
             return true
         } catch {
             print("保存に失敗しました: \(error)")
@@ -289,6 +292,7 @@ struct Home: View {
     
     private func clearButton() {
         selectedDate = Date()
+        pendingReceiptImage = nil
         priceTextField = ""
         selectedCategoryID = categories.sorted { $0.sortIndex < $1.sortIndex }.first?.id
         memoTextField = ""
@@ -350,6 +354,7 @@ struct Home: View {
         selectedDate = input.date
         priceTextField = input.amount.map(String.init) ?? ""
         memoTextField = input.memo
+        pendingReceiptImage = input.image
     }
 }
 

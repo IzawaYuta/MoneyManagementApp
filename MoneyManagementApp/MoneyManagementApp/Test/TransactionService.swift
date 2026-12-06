@@ -1,13 +1,7 @@
-//
-//  TransactionService.swift
-//  MoneyManagementApp
-//
-//  Created by Engineer MacBook Air on 2026/11/21.
-//
-
 
 import Foundation
 import SwiftData
+import UIKit
 
 @MainActor
 enum TransactionService {
@@ -24,6 +18,7 @@ enum TransactionService {
         memo: String,
         category: Category?,
         paymentMethod: PaymentMethod?,
+        receiptImage: UIImage? = nil,
         in context: ModelContext
     ) throws -> SchemaV2.Transaction {
         let all = try context.fetch(FetchDescriptor<SchemaV2.Transaction>())
@@ -44,6 +39,7 @@ enum TransactionService {
             paymentMethodType: paymentMethod?.type,
             paymentMethodMemo: paymentMethod?.memo
         )
+        transaction.setReceiptImage(receiptImage)
         context.insert(transaction)
         return transaction
     }
@@ -66,7 +62,8 @@ enum TransactionService {
         amountText: String,
         memo: String,
         category: Category?,
-        paymentMethod: PaymentMethod?
+        paymentMethod: PaymentMethod?,
+        newReceiptImage: UIImage? = nil
     ) -> Bool {
         let amount = parseAmount(amountText) ?? 0
         
@@ -87,6 +84,11 @@ enum TransactionService {
             transaction.paymentMethodName = paymentMethod.name
             transaction.paymentMethodType = paymentMethod.type
             transaction.paymentMethodMemo = paymentMethod.memo  
+        }
+        
+        // レシート画像を撮り直した・トリミングしたときだけ、入れ替える(nil なら、今の画像のまま)
+        if let newReceiptImage {
+            transaction.setReceiptImage(newReceiptImage)
         }
         
         return true

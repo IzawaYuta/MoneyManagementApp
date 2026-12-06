@@ -2,6 +2,7 @@
 import SwiftUI
 import Foundation
 import SwiftData
+import UIKit
 
 //MARK: キーボードフォーカス
 enum Field: Hashable {
@@ -85,5 +86,34 @@ enum PreviewContainer {
             migrationPlan: MigrationPlan.self,
             configurations: config
         )
+    }
+}
+
+// MARK: - 記録(Transaction)のレシート画像
+// receiptImageData(大きい画像)と receiptThumbnailData(小さい画像)は、Transaction に追加したプロパティ。
+
+extension Transaction {
+    
+    /// 拡大して見る大きい画像(なければ nil)
+    var receiptImage: UIImage? {
+        receiptImageData.flatMap { UIImage(data: $0) }
+    }
+    
+    /// 一覧に出す小さい画像(なければ nil)
+    var receiptThumbnail: UIImage? {
+        receiptThumbnailData.flatMap { UIImage(data: $0) }
+    }
+    
+    /// レシート画像を、この記録に保存する(nil を渡すと、画像を消す)
+    func setReceiptImage(_ image: UIImage?) {
+        guard let image else {
+            receiptImageData = nil
+            receiptThumbnailData = nil
+            return
+        }
+        // データにできなかったときは、今の画像をそのまま残す
+        guard let encoded = ReceiptImageStore.encode(image) else { return }
+        receiptImageData = encoded.full
+        receiptThumbnailData = encoded.thumbnail
     }
 }
