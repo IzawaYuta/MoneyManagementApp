@@ -105,7 +105,7 @@ struct ReceiptCropEditor: View {
     }
 
     /// 動かした角だけを移し、反対側の角は固定のままにする(長方形が保たれる)
-    private func moveHandle(_ i: Int, to point: CGPoint) {
+    func moveHandle(_ i: Int, to point: CGPoint) {
         let x = min(max(point.x, 0), 1)
         let y = min(max(point.y, 0), 1)
         var minX = cropRect.minX

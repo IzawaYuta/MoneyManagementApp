@@ -186,7 +186,7 @@ struct Home: View {
     // MARK: 上部(金額)
     private var topSection: some View {
         VStack(spacing: 10) {
-            AmountDisplay(text: $priceTextField, focus: $focusedField, color: amountColor, imageName: imageName)
+            AmountDisplay(text: $priceTextField, color: amountColor, imageName: imageName)
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .padding(.top, -30)

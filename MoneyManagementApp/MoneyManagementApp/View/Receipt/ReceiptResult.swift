@@ -21,7 +21,7 @@ struct ReceiptResult {
 
 enum ReceiptTextRecognizer {
 
-    private typealias Piece = (text: String, minX: CGFloat, midY: CGFloat, height: CGFloat)
+    typealias Piece = (text: String, minX: CGFloat, midY: CGFloat, height: CGFloat)
 
     static func recognize(_ image: UIImage) async throws -> [String] {
         guard let cgImage = image.cgImage else { return [] }
@@ -41,7 +41,7 @@ enum ReceiptTextRecognizer {
             request.recognitionLanguages = ["ja-JP", "en-US"]
             request.usesLanguageCorrection = true
             // レシートによく出る言葉を教えて、読み間違いを減らす
-            request.customWords = ["合計", "小計", "税込", "お会計", "お釣り", "お預り", "消費税", "内税", "領収書", "レシート"]
+            request.customWords = ["合計", "小計", "税込", "お会計", "お釣り", "お預り", "消費税", "内税", "領収書", "レシート", "税込合計"]
 
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
@@ -63,7 +63,7 @@ enum ReceiptTextRecognizer {
     }
 
     /// 同じ高さにある文字を、左から右へつないで1行にする(上の行から順に)
-    private static func groupIntoRows(_ pieces: [Piece]) -> [String] {
+    static func groupIntoRows(_ pieces: [Piece]) -> [String] {
         let sorted = pieces.sorted { $0.midY > $1.midY }   // 画像の上から下へ
         var rows: [[Piece]] = []
 
@@ -139,7 +139,7 @@ enum ReceiptParser {
     private static let excludedWords = [
         "小計", "内税", "外税", "消費税", "税額", "対象",
         "税合計", "税計", "税抜", "税率", "税金",
-        "預", "釣", "おつり", "ポイント", "割引", "値引", "クーポン", "点数", "番号", "税"
+        "預", "釣", "おつり", "ポイント", "割引", "値引", "クーポン", "点数", "番号"
     ]
     
     /// 金額のあとに続いていたら、金額ではない文字(個数・日付・時刻・割合・電話番号など)
@@ -248,7 +248,11 @@ enum ReceiptParser {
         for line in lines.prefix(5) {
             let t = normalize(line).trimmingCharacters(in: .whitespaces)
             if t.count < 2 { continue }
-            if t.contains("レシート") || t.contains("領収") { continue }
+            if t.contains("レシート") ||
+                t.contains("ﾚｼｰﾄ") ||
+                t.contains("領収") {
+                continue
+            }
             if t.range(of: #"\d{2,4}[/\-.年]\d{1,2}"#, options: .regularExpression) != nil { continue }
             if t.range(of: #"^\W*\d[\d\-\s]{7,}"#, options: .regularExpression) != nil { continue }
             return line.trimmingCharacters(in: .whitespaces)

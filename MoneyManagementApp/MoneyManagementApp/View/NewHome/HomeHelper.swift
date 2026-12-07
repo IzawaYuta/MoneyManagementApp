@@ -105,10 +105,8 @@ struct DatePickerSheet: View {
 }
 
 // MARK: - 金額表示
-/// 画面には通貨表示のTextを出し、数字キーボードを出すための入力欄(TextField)は透明にして重ねている。
 struct AmountDisplay: View {
     @Binding var text: String
-    var focus: FocusState<Field?>.Binding
     let color: Color
     let imageName: String
     
@@ -117,10 +115,6 @@ struct AmountDisplay: View {
             Text(Decimal(string: text) ?? 0, format: .currency(code: "JPY"))
                 .font(.system(size: 50, weight: .bold, design: .rounded))
                 .contentTransition(.numericText())
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    focus.wrappedValue = .price
-                }
                 .accessibilityIdentifier("home.amountText")
                 .overlay(alignment: .leading) {
                     Image(systemName: imageName)
@@ -133,18 +127,6 @@ struct AmountDisplay: View {
                         .offset(x: -36)
                 }
                 .animation(.snappy, value: text)
-            
-            TextField("", text: $text)
-                .hidden()
-                .keyboardType(.numberPad)
-                .focused(focus, equals: .price)
-                .foregroundColor(.clear)
-                .tint(.clear)
-                .opacity(0.01)
-                .allowsHitTesting(false)
-//                .onTapGesture {
-//                    isTextFieldFocused.toggle()
-//                }
         }
         .frame(height: 90)
         .padding(.top, 1)

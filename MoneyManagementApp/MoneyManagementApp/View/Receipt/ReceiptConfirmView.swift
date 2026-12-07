@@ -341,7 +341,7 @@ struct ReceiptConfirmView: View {
     }
     
     /// 調整した範囲で切り出した画像(範囲を調整していなければ、撮ったままの画像)
-    private func croppedImage() -> UIImage {
+    func croppedImage() -> UIImage {
         guard cropRect != ReceiptCropEditor.fullRect else { return image }
         return image.cropped(toNormalized: cropRect) ?? image
     }

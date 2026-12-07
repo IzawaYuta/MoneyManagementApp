@@ -148,12 +148,13 @@ struct PaymentMethodView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 3)
-        .swipeActions(edge: .trailing) {
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 delete(paymentMethod)
             } label: {
                 Label("削除", systemImage: "trash")
             }
+            .tint(.red)
             Button {
                 editingPaymentMethod = paymentMethod
             } label: {

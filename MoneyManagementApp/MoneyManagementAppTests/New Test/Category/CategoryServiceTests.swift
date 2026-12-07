@@ -80,8 +80,7 @@ struct CategoryServiceTests {
         let context = try makeContext()
         let category = try CategoryService.add(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B", in: context)
         
-        CategoryService.update(category, name: "  外食　", imageName: "mug", colorHex: "#4DABF7")
-        
+        try CategoryService.update(category, name: "  外食　", imageName: "mug", colorHex: "#4DABF7", in: context)
         #expect(category.name == "外食")
     }
     
@@ -162,7 +161,7 @@ struct CategoryServiceTests {
         let context = try makeContext()
         let category = try CategoryService.add(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B", in: context)
         
-        CategoryService.update(category, name: "外食", imageName: "mug", colorHex: "#4DABF7")
+        try CategoryService.update(category, name: "外食", imageName: "mug", colorHex: "#4DABF7", in: context)
         
         let saved = try #require(try fetchAll(context).first)
         #expect(saved.name == "外食")
@@ -177,7 +176,7 @@ struct CategoryServiceTests {
         let target = items[1]
         let originalID = target.id
         
-        CategoryService.update(target, name: "B2", imageName: "mug", colorHex: "#FF6B6B")
+        try CategoryService.update(target, name: "B2", imageName: "mug", colorHex: "#FF6B6B", in: context)
         
         #expect(target.id == originalID)
         #expect(target.sortIndex == 1)
