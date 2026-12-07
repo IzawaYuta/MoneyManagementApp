@@ -96,7 +96,7 @@ struct OverwriteRecordView: View {
                                     Label("撮影する", systemImage: "camera")
                                         .foregroundStyle(.black)
                                         .lineLimit(1)
-//                                        .fixedSize()
+                                    //                                        .fixedSize()
                                 }
                                 .accessibilityIdentifier("overwrite.receiptCameraButton")
                             }
@@ -112,10 +112,7 @@ struct OverwriteRecordView: View {
                         .tint(.black)
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("overwrite.typePicker")
-                    }
-                    .padding(.horizontal, 7)
-                    
-                    Section {
+                        
                         HStack {
                             Text("日付")
                             Spacer()
@@ -135,10 +132,6 @@ struct OverwriteRecordView: View {
                                     }
                             }
                         }
-                    }
-                    .padding(.horizontal, 7)
-                    
-                    Section {
                         HStack {
                             Text("金額")
                             Spacer()

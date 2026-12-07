@@ -173,11 +173,10 @@ extension FixedCostDraft {
 struct FixedCostEditView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Category.sortIndex) private var categories: [Category]
-    @Query private var paymentMethods: [PaymentMethod]
-    
+    @Query(sort: \PaymentMethod.sortIndex) private var paymentMethods: [PaymentMethod]
     @FocusState private var titleFocus: Bool
 
-    private let initial: FixedCostDraft
+    @State private var initial: FixedCostDraft
     private let businessDays: BusinessDayChecking
     private let onSave: (FixedCostDraft) -> Void
     private let onDelete: (() -> Void)?
@@ -185,6 +184,11 @@ struct FixedCostEditView: View {
     @State private var draft: FixedCostDraft
     @State private var showDiscardAlert = false
     @State private var showDeleteAlert = false
+    @State private var showCategoryList = false
+    @State private var showPaymentList = false
+    @State var selectedCategoryID: UUID?
+    @State var selectedPaymentMethodID: UUID?
+    @State private var didSetupSelection = false
 
     private var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
@@ -197,8 +201,10 @@ struct FixedCostEditView: View {
          businessDays: BusinessDayChecking = WeekdayOnlyBusinessDays(),
          onSave: @escaping (FixedCostDraft) -> Void,
          onDelete: (() -> Void)? = nil) {
-        self.initial = draft
+        self._initial = State(initialValue: draft)
         self._draft = State(initialValue: draft)
+        self._selectedCategoryID = State(initialValue: draft.category?.id)
+        self._selectedPaymentMethodID = State(initialValue: draft.paymentMethod?.id)
         self.businessDays = businessDays
         self.onSave = onSave
         self.onDelete = onDelete
@@ -215,7 +221,15 @@ struct FixedCostEditView: View {
             }
             .navigationTitle("固定費")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { titleFocus = true }
+            .onAppear {
+                setupSelection()
+            }
+            .onChange(of: selectedCategoryID) { _, newID in
+                draft.category = category(for: newID)
+            }
+            .onChange(of: selectedPaymentMethodID) { _, newID in
+                draft.paymentMethod = paymentMethod(for: newID)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: {
@@ -266,28 +280,29 @@ struct FixedCostEditView: View {
                     .multilineTextAlignment(.trailing)
             }
 
-            Picker("カテゴリー", selection: $draft.category) {
-                Text("未設定").tag(Category?.none)
-                ForEach(categories) { category in
-                    Label {
-                        Text(category.name)
-                    } icon: {
-                        Circle()
-                            .fill(fixedCostColor(hex: category.colorHex))
-                            .frame(width: 12, height: 12)
-                    }
-                    .tag(Optional(category))
+            LabeledContent("カテゴリー") {
+                Button(action: {
+                    showCategoryList.toggle()
+                }) {
+                    Text(draft.category?.name ?? "選択してください")
+                        .foregroundStyle(Color.black)
                 }
             }
-            .pickerStyle(.navigationLink)
-
-            Picker("支払方法", selection: $draft.paymentMethod) {
-                Text("未設定").tag(PaymentMethod?.none)
-                ForEach(paymentMethods) { method in
-                    Text(method.name).tag(Optional(method))
+            .fullScreenCover(isPresented: $showCategoryList) {
+                CategorySelectionView(selectedCategoryID: $selectedCategoryID)
+            }
+            
+            LabeledContent("支払方法") {
+                Button(action: {
+                    showPaymentList.toggle()
+                }) {
+                    Text(draft.paymentMethod?.name ?? "選択してください")
+                        .foregroundStyle(Color.black)
                 }
             }
-            .pickerStyle(.navigationLink)
+            .fullScreenCover(isPresented: $showPaymentList) {
+                PaymentMethodView(selectedPaymentMethodID: $selectedPaymentMethodID)
+            }
 
             TextField("メモ", text: $draft.memo)
                 .lineLimit(1)
@@ -462,6 +477,36 @@ struct FixedCostEditView: View {
         f.dateFormat = "M月d日(E)"
         return f
     }()
+    
+    // MARK: 選択の初期設定
+    
+    /// 最初の1回だけ、未選択なら一番上を選び、下書きにも反映する
+    private func setupSelection() {
+        guard !didSetupSelection else { return }
+        didSetupSelection = true
+        
+        if selectedCategoryID == nil {
+            selectedCategoryID = categories.first?.id
+        }
+        if selectedPaymentMethodID == nil {
+            selectedPaymentMethodID = paymentMethods.first?.id
+        }
+        
+        draft.category = category(for: selectedCategoryID)
+        draft.paymentMethod = paymentMethod(for: selectedPaymentMethodID)
+        initial = draft   // 最初に選んだ分は「変更」に数えない
+        titleFocus = true
+    }
+    
+    private func category(for id: UUID?) -> Category? {
+        guard let id else { return nil }
+        return categories.first(where: { $0.id == id })
+    }
+    
+    private func paymentMethod(for id: UUID?) -> PaymentMethod? {
+        guard let id else { return nil }
+        return paymentMethods.first(where: { $0.id == id })
+    }
 }
 
 // MARK: - 色("#FF6B6B" 形式の文字列から Color)
