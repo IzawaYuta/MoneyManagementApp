@@ -108,7 +108,7 @@ struct TransactionCalendarView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 16)
-        .background(Color(uiColor: .systemGray6))
+        .background(DefaultBackground())
         .animation(.easeInOut(duration: 0.2), value: currentMonth)
         .sheet(item: $editingTransaction) { transaction in
             OverwriteRecordView(transaction: transaction)

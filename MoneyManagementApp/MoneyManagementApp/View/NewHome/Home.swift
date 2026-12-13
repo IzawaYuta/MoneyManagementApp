@@ -55,7 +55,7 @@ struct Home: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                backgroundColor
+                DefaultBackground()
                 VStack(spacing: 20) {
                     topSection
                     inputSheet
@@ -130,13 +130,6 @@ struct Home: View {
         }
         .onChange(of: categories.map(\.id)) { selectDefaultsIfNeeded() }
         .onChange(of: paymentMethod.map(\.id)) { selectDefaultsIfNeeded() }
-    }
-    
-    // MARK: 背景
-    /// 白に、ほんの少しだけ肌色を足した色
-    private var backgroundColor: some View {
-        Color(red: 252.0 / 255.0, green: 248.0 / 255.0, blue: 245.0 / 255.0)
-            .ignoresSafeArea()
     }
     
     // MARK: 背景

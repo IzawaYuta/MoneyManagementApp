@@ -66,6 +66,8 @@ struct FixedCostListView: View {
                 }
             }
             .navigationTitle("固定費")
+            .scrollContentBackground(.hidden)
+            .background(DefaultBackground())
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: {

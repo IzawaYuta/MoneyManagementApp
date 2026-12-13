@@ -20,7 +20,7 @@ struct BudgetView: View {
                 )
                 BudgetMonthContent(month: month, type: type)
             }
-            .background(Color(uiColor: .systemGray6))
+            .background(DefaultBackground())
             .navigationTitle("予算")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

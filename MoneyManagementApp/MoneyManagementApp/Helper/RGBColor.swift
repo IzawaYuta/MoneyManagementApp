@@ -87,6 +87,19 @@ struct RGBColor: View {
     }
 }
 
+// MARK: - 前画面のデフォルト背景色（薄い肌色）
+
+struct DefaultBackground: View {
+    var body: some View {
+        Color(
+            red: 252.0 / 255.0,
+            green: 248.0 / 255.0,
+            blue: 245.0 / 255.0
+        )
+        .ignoresSafeArea()
+    }
+}
+
 #Preview {
     RGBColor()
 }

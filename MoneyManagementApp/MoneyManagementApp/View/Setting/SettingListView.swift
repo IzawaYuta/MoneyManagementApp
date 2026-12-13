@@ -49,6 +49,8 @@ struct SettingListView: View {
             }
             .navigationTitle("サポート")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(DefaultBackground())
             .fullScreenCover(isPresented: $showFixedCostListView) {
                 FixedCostListView()
             }
