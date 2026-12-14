@@ -306,6 +306,7 @@ extension Date {
     }
 }
 
+#if DEBUG
 #Preview("画像あり") {
     let container = try! ModelContainer(
         for: Transaction.self, Category.self, PaymentMethod.self,
@@ -332,4 +333,4 @@ extension Date {
     return OverwriteRecordView(transaction: transaction)
         .modelContainer(container)
 }
-
+#endif
