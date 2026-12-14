@@ -436,7 +436,7 @@ struct MemoCard: View {
     }
 }
 
-// MARK: - いつもの収支カード
+// MARK: - いつもの収支リスト
 /// 左側をタップで一覧シートを開き、右側の「登録」で今の入力を保存する。
 struct UsualRecordCard: View {
     let selectedTitle: String?
@@ -481,86 +481,6 @@ struct UsualRecordCard: View {
         .padding(.horizontal, 15)
         .frame(height: 50)
         .outlineBackground(cornerRadius: 30)
-    }
-}
-
-// MARK: - いつもの収支一覧シート
-/// 行をタップすると入力欄に反映して閉じる。左スワイプで削除。
-struct UsualRecordCardSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    
-    @State private var showUsualRecordEditView: Bool = false
-    
-    let records: [UsualRecord]
-    let onApply: (UsualRecord) -> Void
-    let onDelete: (UsualRecord) -> Void
-    
-    var body: some View {
-        NavigationStack {
-            List {
-                if records.isEmpty {
-                    ContentUnavailableView {
-                        Label("", systemImage: "")
-                    } description: {
-                        Text("いつもの収支がありません")
-                    } actions: {
-                        Button(action: {
-                            showUsualRecordEditView.toggle()
-                        }) {
-                            HStack(spacing: 3) {
-                                Image(systemName: "plus")
-                                Text("登録する")
-                            }
-                            .padding(10)
-                            .tint(.blue)
-                        }
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.blue.opacity(0.2))
-                        )
-                    }
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(records) { item in
-                        Section {
-                            Button {
-                                onApply(item)
-                                dismiss()
-                            } label: {
-                                UsualRecordRow(record: item)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .onDelete { offsets in
-                        offsets.map { records[$0] }.forEach(onDelete)
-                    }
-                }
-            }
-            .navigationTitle("いつもの収支")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("閉じる") { dismiss() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: {
-                        showUsualRecordEditView.toggle()
-                    }) {
-                        Text("登録")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.black)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("home.usualRegisterButton")
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .sheet(isPresented: $showUsualRecordEditView) {
-            UsualRecordEditView()
-        }
     }
 }
 

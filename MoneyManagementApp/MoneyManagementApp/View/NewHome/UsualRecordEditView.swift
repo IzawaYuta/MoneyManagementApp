@@ -10,10 +10,11 @@ struct UsualRecordEditView: View {
     
     @FocusState private var titleFocus: Bool
     
-    @Query(sort: \Category.sortIndex)
-    private var categories: [Category]
-    @Query(sort: \PaymentMethod.sortIndex)
-    private var paymentMethods: [PaymentMethod]
+    @Query(sort: \Category.sortIndex) private var categories: [Category]
+    @Query(sort: \PaymentMethod.sortIndex) private var paymentMethods: [PaymentMethod]
+    
+    @State var selectedCategoryID: UUID?
+    @State var selectedPaymentMethodID: UUID?
     
     let record: UsualRecord?
     
@@ -52,44 +53,59 @@ struct UsualRecordEditView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Picker("種類", selection: $type) {
-                        ForEach(TransactionType.allCases, id: \.self) { type in
-                            Text(type.rawValue).tag(type)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                
                 Section("内容") {
                     TextField("タイトル", text: $title)
                         .focused($titleFocus)
                         .accessibilityIdentifier("usualEdit.titleField")
+                }
+                
+                Section {
+                    Picker("収支", selection: $type) {
+                        Text("収入").tag(TransactionType.income)
+                        Text("支出").tag(TransactionType.expense)
+                    }
+                    .pickerStyle(.menu)
                     
                     HStack {
                         Text("金額")
                         Spacer()
-                        TextField("0", text: $amountText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .onChange(of: amountText) {
-                                let filtered = amountText.filter(\.isNumber)
-                                if filtered != amountText { amountText = filtered }
-                            }
-                            .accessibilityIdentifier("usualEdit.amountField")
+                        HStack(spacing: 2) {
+                            Text("¥")
+                            TextField("0", text: $amountText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .fixedSize()
+                                .onChange(of: amountText) {
+                                    let filtered = amountText.filter(\.isNumber)
+                                    if filtered != amountText { amountText = filtered }
+                                }
+                                .accessibilityIdentifier("usualEdit.amountField")
+                        }
                     }
-                    
-                    selectionRow(title: "カテゴリー", value: selectedCategory?.name ?? "未選択") {
-                        showCategorySelection = true
-                    }
-                    
-                    selectionRow(title: "支払方法", value: selectedPaymentMethod?.name ?? "未選択") {
-                        showPaymentMethod = true
-                    }
-                    
-                    TextField("メモ", text: $memo)
-                        .accessibilityIdentifier("usualEdit.memoField")
                 }
+                
+                Section {
+                    LabeledContent("カテゴリー") {
+                        Button(action: {
+                            showCategorySelection = true
+                        }) {
+                            Text(selectedCategory?.name ?? "選択してください")
+                                .foregroundStyle(Color.black)
+                        }
+                    }
+                    
+                    LabeledContent("支払方法") {
+                        Button(action: {
+                            showPaymentMethod = true
+                        }) {
+                            Text(selectedPaymentMethod?.name ?? "選択してください")
+                                .foregroundStyle(Color.black)
+                        }
+                    }
+                }
+                
+                TextField("メモ", text: $memo)
+                    .accessibilityIdentifier("usualEdit.memoField")
             }
             .navigationTitle(record == nil ? "いつもの収支を登録" : "いつもの収支を編集")
             .navigationBarTitleDisplayMode(.inline)
@@ -117,23 +133,6 @@ struct UsualRecordEditView: View {
                 if paymentMethodID == nil { paymentMethodID = paymentMethods.first?.id }
             }
         }
-    }
-    
-    private func selectionRow(title: String, value: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title)
-                    .foregroundStyle(.primary)
-                Spacer()
-                Text(value)
-                    .foregroundStyle(.secondary)
-                Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
     
     private func save() {
@@ -165,4 +164,12 @@ struct UsualRecordEditView: View {
         }
         dismiss()
     }
+}
+
+#Preview {
+    UsualRecordEditView()
+        .modelContainer(
+            for: [Category.self, PaymentMethod.self, UsualRecord.self],
+            inMemory: true
+        )
 }
