@@ -62,11 +62,13 @@ enum HolidayRule: String, CaseIterable, Identifiable, Codable {
 }
 
 /// 平日かどうかの判定。祝日も除外したい場合は、祝日判定を持つ実装に差し替える。
+@MainActor
 protocol BusinessDayChecking {
     func isBusinessDay(_ date: Date, calendar: Calendar) -> Bool
 }
 
 /// 標準実装: 土日のみ休みとして扱う(祝日は未対応)
+@MainActor
 struct WeekdayOnlyBusinessDays: BusinessDayChecking {
     func isBusinessDay(_ date: Date, calendar: Calendar) -> Bool {
         !calendar.isDateInWeekend(date)
@@ -166,6 +168,43 @@ extension FixedCostDraft {
         }
         return nil
     }
+    
+    /// 今後の予定日に土日または祝日が含まれるか
+    func hasNonBusinessDayOccurrence(
+        calendar: Calendar,
+        businessDays: BusinessDayChecking
+    ) -> Bool {
+        
+        // 毎日は土日祝も通常どおり発生するため対象外
+        guard frequency != .daily else {
+            return false
+        }
+        
+        let today = calendar.startOfDay(for: .now)
+        let first = startIndex(for: today, calendar: calendar)
+        
+        // 今後の予定を最大400回確認
+        for n in first..<(first + 400) {
+            guard let date = occurrence(n, calendar: calendar) else {
+                break
+            }
+            
+            if let endDate, date > endDate {
+                break
+            }
+            
+            guard date >= today else {
+                continue
+            }
+            
+            // 土日または祝日なら true
+            if !businessDays.isBusinessDay(date, calendar: calendar) {
+                return true
+            }
+        }
+        
+        return false
+    }
 }
 
 // MARK: - 編集画面
@@ -189,27 +228,43 @@ struct FixedCostEditView: View {
     @State var selectedCategoryID: UUID?
     @State var selectedPaymentMethodID: UUID?
     @State private var didSetupSelection = false
+    @State private var holidayDataRevision = 0
 
     private var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.locale = Locale(identifier: "ja_JP")
         return c
     }
-
+    
+    /// 土日祝の扱いを選択できるか
+    private var canApplyHolidayRule: Bool {
+        let _ = holidayDataRevision
+        
+        return draft.hasNonBusinessDayOccurrence(
+            calendar: calendar,
+            businessDays: businessDays
+        )
+    }
+    
     /// 新規追加: draft を省略 / 編集: 既存の内容を渡し、onDelete も渡す
-    init(draft: FixedCostDraft = FixedCostDraft(),
-         businessDays: BusinessDayChecking = WeekdayOnlyBusinessDays(),
-         onSave: @escaping (FixedCostDraft) -> Void,
-         onDelete: (() -> Void)? = nil) {
+    @MainActor
+    init(
+        draft: FixedCostDraft = FixedCostDraft(),
+        businessDays: BusinessDayChecking? = nil,
+        onSave: @escaping (FixedCostDraft) -> Void,
+        onDelete: (() -> Void)? = nil
+    ) {
         self._initial = State(initialValue: draft)
         self._draft = State(initialValue: draft)
         self._selectedCategoryID = State(initialValue: draft.category?.id)
         self._selectedPaymentMethodID = State(initialValue: draft.paymentMethod?.id)
-        self.businessDays = businessDays
+        
+        self.businessDays = businessDays ?? JapaneseBusinessDays()
+        
         self.onSave = onSave
         self.onDelete = onDelete
     }
-
+    
     var body: some View {
         NavigationStack {
             Form {
@@ -218,6 +273,13 @@ struct FixedCostEditView: View {
                 scheduleSection
                 holidaySection
                 actionSection
+            }
+            .task {
+                await JapaneseHolidayCalendar.refreshIfNeeded()
+                
+                holidayDataRevision += 1
+                
+                resetHolidayRuleIfNeeded()
             }
             .navigationTitle("固定費")
             .navigationBarTitleDisplayMode(.inline)
@@ -229,6 +291,21 @@ struct FixedCostEditView: View {
             }
             .onChange(of: selectedPaymentMethodID) { _, newID in
                 draft.paymentMethod = paymentMethod(for: newID)
+            }
+            .onChange(of: draft.frequency) { _, _ in
+                resetHolidayRuleIfNeeded()
+            }
+            .onChange(of: draft.customInterval) { _, _ in
+                resetHolidayRuleIfNeeded()
+            }
+            .onChange(of: draft.customUnit) { _, _ in
+                resetHolidayRuleIfNeeded()
+            }
+            .onChange(of: draft.startDate) { _, _ in
+                resetHolidayRuleIfNeeded()
+            }
+            .onChange(of: draft.endDate) { _, _ in
+                resetHolidayRuleIfNeeded()
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -365,9 +442,16 @@ struct FixedCostEditView: View {
 
     private var holidaySection: some View {
         Section {
-            Picker("土日祝に当たる場合", selection: $draft.holidayRule) {
-                ForEach(HolidayRule.allCases) { rule in
-                    Text(rule.title).tag(rule)
+            if canApplyHolidayRule {
+                Picker("土日祝に当たる場合", selection: $draft.holidayRule) {
+                    ForEach(HolidayRule.allCases) { rule in
+                        Text(rule.title).tag(rule)
+                    }
+                }
+            } else {
+                LabeledContent("土日祝に当たる場合") {
+                    Text("何もしない")
+                        .foregroundStyle(.secondary)
                 }
             }
         } footer: {
@@ -390,17 +474,19 @@ struct FixedCostEditView: View {
             .controlSize(.large)
             .disabled(!draft.isValid)
             .listRowBackground(Color.clear)
-
+            .listRowSeparator(.hidden)
+            
             if onDelete != nil {
-                Button("この固定費を削除", role: .destructive) {
+                Button("固定費を削除", role: .destructive) {
                     showDeleteAlert = true
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
         }
     }
-
+    
     // MARK: 右上の有効/無効ボタン
 
     private var moreMenu: some View {
@@ -410,14 +496,14 @@ struct FixedCostEditView: View {
                 Button(role: .destructive) {
                     draft.isEnabled = false
                 } label: {
-                    Label("無効にする", systemImage: "circle.fill")
+                    Text("無効にする")
                 }
             } else {
                 // 無効中: 逆に「有効にする」
                 Button {
                     draft.isEnabled = true
                 } label: {
-                    Label("有効にする", systemImage: "circle")
+                    Text("有効にする")
                 }
             }
         } label: {
@@ -445,6 +531,7 @@ struct FixedCostEditView: View {
     }
     
     private var nextRecordFooter: String {
+        let _ = holidayDataRevision
         guard let next = draft.nextRecord(from: .now, calendar: calendar, businessDays: businessDays) else {
             return "今後の記録予定はありません。"
         }
@@ -506,6 +593,15 @@ struct FixedCostEditView: View {
     private func paymentMethod(for id: UUID?) -> PaymentMethod? {
         guard let id else { return nil }
         return paymentMethods.first(where: { $0.id == id })
+    }
+    
+    /// 土日が発生しないスケジュールになったら初期値に戻す
+    private func resetHolidayRuleIfNeeded() {
+        guard !canApplyHolidayRule else {
+            return
+        }
+        
+        draft.holidayRule = .asIs
     }
 }
 
