@@ -39,7 +39,7 @@ enum PaymentMethodService {
         let paymentMethod = PaymentMethod(
             name: name,
             type: type,
-            memo: memo.isEmpty ? nil : memo,
+            memo: trimmedName(memo).isEmpty ? nil : memo,
             sortIndex: nextSortIndex
         )
         context.insert(paymentMethod)
@@ -62,7 +62,7 @@ enum PaymentMethodService {
         
         paymentMethod.name = name
         paymentMethod.type = type
-        paymentMethod.memo = memo.isEmpty ? nil : memo
+        paymentMethod.memo = trimmedName(memo).isEmpty ? nil : memo
         
         try RecordSyncService.sync(paymentMethod, in: context)
     }
