@@ -55,11 +55,6 @@ enum TransactionService {
         Int(text.filter(\.isNumber))
     }
     
-    /// 記録を上書きする(OverwriteRecordView の「上書きする」ボタンの処理)
-    /// - 金額が読み取れない、または0以下のときは何も変えず false を返す
-    /// - カテゴリー・支払方法は「別のものに変えたときだけ」コピーし直す
-    ///   (削除済みカテゴリーのまま保存しても、記録の名前・色が消えない)
-    /// - id と sortIndex は変わらない
     @discardableResult
     static func update(
         _ transaction: SchemaV2.Transaction,
@@ -71,25 +66,25 @@ enum TransactionService {
         paymentMethod: PaymentMethod?,
         newReceiptImage: UIImage? = nil
     ) -> Bool {
-        let amount = parseAmount(amountText) ?? 0
+        guard let category, let paymentMethod else { return false }
         
         transaction.type = type
         transaction.date = date
-        transaction.amount = amount
-        transaction.memo = memo.isEmpty ? nil : memo
+        transaction.amount = parseAmount(amountText) ?? 0
+        transaction.memo = memo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : memo
         
-        if let category, category.id != transaction.categoryID {
+        if category.id != transaction.categoryID {
             transaction.categoryID = category.id
             transaction.categoryName = category.name
             transaction.categoryImageName = category.imageName
             transaction.categoryColorHex = category.colorHex
         }
         
-        if let paymentMethod, paymentMethod.id != transaction.paymentMethodID {
+        if paymentMethod.id != transaction.paymentMethodID {
             transaction.paymentMethodID = paymentMethod.id
             transaction.paymentMethodName = paymentMethod.name
             transaction.paymentMethodType = paymentMethod.type
-            transaction.paymentMethodMemo = paymentMethod.memo  
+            transaction.paymentMethodMemo = paymentMethod.memo
         }
         
         // レシート画像を撮り直した・トリミングしたときだけ、入れ替える(nil なら、今の画像のまま)

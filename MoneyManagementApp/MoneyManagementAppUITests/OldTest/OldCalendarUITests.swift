@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor
-final class CalendarUITests: AppUITestCase {
+final class OldCalendarUITests: AppUITestCase {
     
     private var monthTitle: XCUIElement {
         app.staticTexts["calendar.monthTitle"]

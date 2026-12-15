@@ -283,7 +283,7 @@ struct OverwriteRecordView: View {
     }
     
     private func save() {
-        TransactionService.update(
+        let saved = TransactionService.update(
             transaction,
             type: type,
             date: date,
@@ -293,7 +293,9 @@ struct OverwriteRecordView: View {
             paymentMethod: selectedPaymentMethod,
             newReceiptImage: receiptChanged ? receiptImage : nil
         )
-        dismiss()
+        if saved {
+            dismiss()
+        }
     }
 }
 
