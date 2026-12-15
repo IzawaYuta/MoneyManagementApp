@@ -91,9 +91,11 @@ struct FixedCostDraft: Equatable {
     var endDate: Date?
     var holidayRule: HolidayRule = .asIs
     var isEnabled = true
-
+    
     var isValid: Bool {
-        !title.trimmingCharacters(in: .whitespaces).isEmpty && amount > 0
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && category != nil
+        && paymentMethod != nil
     }
 }
 
@@ -142,7 +144,7 @@ extension FixedCostDraft {
     }
     
     /// 開始日がずっと前でも、探し始める回を絞る(毎日などで上限に達しないように)
-    private func startIndex(for today: Date, calendar: Calendar) -> Int {
+    func startIndex(for today: Date, calendar: Calendar) -> Int {
         guard let step = frequency.interval(customInterval: customInterval, customUnit: customUnit) else {
             return 0
         }

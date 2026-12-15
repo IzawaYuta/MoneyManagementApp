@@ -181,7 +181,7 @@ extension FixedCostDraft {
 extension FixedCost {
     /// 下書きの内容を反映する(新規・編集の両方で使う)
     func apply(_ draft: FixedCostDraft) {
-        title = draft.title.trimmingCharacters(in: .whitespaces)
+        title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         type = draft.type
         amount = draft.amount
         
@@ -192,7 +192,7 @@ extension FixedCost {
         paymentMethodID = draft.paymentMethod?.id
         paymentMethodName = draft.paymentMethod?.name
         
-        memo = draft.memo
+        memo = draft.memo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : draft.memo
         frequency = draft.frequency
         customInterval = draft.customInterval
         customUnit = draft.customUnit

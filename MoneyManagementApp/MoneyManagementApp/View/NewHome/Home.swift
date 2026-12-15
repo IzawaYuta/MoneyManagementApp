@@ -131,6 +131,7 @@ struct Home: View {
         .onAppear {
             selectDefaultsIfNeeded()
             syncRecordCopiesOnce()
+            recordDueFixedCosts()
         }
         .onChange(of: categories.map(\.id)) { selectDefaultsIfNeeded() }
         .onChange(of: paymentMethod.map(\.id)) { selectDefaultsIfNeeded() }
@@ -272,6 +273,20 @@ struct Home: View {
             return false
         }
         return saveTransaction()
+    }
+    
+    /// 予定日になった固定費を、収支として自動で記録する
+    private func recordDueFixedCosts() {
+        Task {
+            if !UITestSupport.isUITesting {
+                await JapaneseHolidayCalendar.refreshIfNeeded()
+            }
+            do {
+                try FixedCostService.recordDue(in: modelContext)
+            } catch {
+                print("固定費の自動記録に失敗しました: \(error)")
+            }
+        }
     }
     
     @discardableResult
