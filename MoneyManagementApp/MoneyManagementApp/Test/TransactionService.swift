@@ -3,9 +3,12 @@ import Foundation
 import SwiftData
 import UIKit
 
+enum TransactionServiceError: Error {
+    case notSelected
+}
+
 @MainActor
 enum TransactionService {
-
     /// 収支を1件保存する(Home画面の「確定」ボタンの処理)
     /// - 金額は文字列を整数に変換する(変換できなければ0)
     /// - カテゴリー・支払方法は、その時点の内容をコピーして保存する
@@ -21,6 +24,9 @@ enum TransactionService {
         receiptImage: UIImage? = nil,
         in context: ModelContext
     ) throws -> SchemaV2.Transaction {
+        guard let category, let paymentMethod else {
+            throw TransactionServiceError.notSelected
+        }
         let all = try context.fetch(FetchDescriptor<SchemaV2.Transaction>())
         let nextSortIndex = (all.map(\.sortIndex).max() ?? -1) + 1
 
@@ -28,16 +34,16 @@ enum TransactionService {
             date: date,
             amount: Int(amountText) ?? 0,
             type: type,
-            memo: memo.isEmpty ? nil : memo,
+            memo: memo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : memo,
             sortIndex: nextSortIndex,
-            categoryID: category?.id,
-            categoryName: category?.name,
-            categoryImageName: category?.imageName,
-            categoryColorHex: category?.colorHex,
-            paymentMethodID: paymentMethod?.id,
-            paymentMethodName: paymentMethod?.name,
-            paymentMethodType: paymentMethod?.type,
-            paymentMethodMemo: paymentMethod?.memo
+            categoryID: category.id,
+            categoryName: category.name,
+            categoryImageName: category.imageName,
+            categoryColorHex: category.colorHex,
+            paymentMethodID: paymentMethod.id,
+            paymentMethodName: paymentMethod.name,
+            paymentMethodType: paymentMethod.type,
+            paymentMethodMemo: paymentMethod.memo
         )
         transaction.setReceiptImage(receiptImage)
         context.insert(transaction)

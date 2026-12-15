@@ -1,19 +1,25 @@
-//
-//  UITestSupport.swift
-//  MoneyManagementApp
-//
-//  Created by Engineer MacBook Air on 2026/11/21.
-//
-
 
 import Foundation
 import SwiftData
+import UIKit
 
 /// UIテスト用の起動設定。起動引数 "-uiTesting" があるときだけ有効になる
 enum UITestSupport {
     static let isUITesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
     /// "-uiTestingNoSeed" を付けると、テスト用データを入れずに起動する
     static let usesSeedData = !ProcessInfo.processInfo.arguments.contains("-uiTestingNoSeed")
+    
+    /// "-uiTestingReceipt" を付けると、カメラの代わりにテスト用の読み取り結果を開く
+    static let usesTestReceipt = isUITesting
+    && ProcessInfo.processInfo.arguments.contains("-uiTestingReceipt")
+    
+    static func testReceipt() -> ReceiptConfirmation {
+        let date = Calendar.current.date(from: DateComponents(year: 2020, month: 1, day: 15))
+        return ReceiptConfirmation(
+            image: UIImage(systemName: "doc.text.image") ?? UIImage(),
+            result: ReceiptResult(date: date, amount: 1280, storeName: "ローソン", rawText: "")
+        )
+    }
 
     /// テスト用のカテゴリー・支払方法(記録は入れない)
     @MainActor

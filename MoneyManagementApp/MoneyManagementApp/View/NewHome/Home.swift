@@ -78,7 +78,11 @@ struct Home: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         focusedField = nil
-                        showReceiptCamera = true
+                        if UITestSupport.usesTestReceipt {
+                            receiptConfirmation = UITestSupport.testReceipt()
+                        } else {
+                            showReceiptCamera = true
+                        }
                     } label: {
                         Image(systemName: "camera.viewfinder")
                     }
@@ -328,6 +332,7 @@ struct Home: View {
     }
     
     private func applyUsualRecord(_ record: UsualRecord) {
+        selectedUsualRecordID = record.id
         calc = AmountCalculator()
         priceTextField = String(record.amount)
         memoTextField = record.memo

@@ -47,7 +47,12 @@ struct UsualRecordEditView: View {
     }
     
     private var canSave: Bool {
-        (Int(amountText) ?? 0) > 0
+        UsualRecordService.canSave(
+            title: title,
+            amountText: amountText,
+            category: selectedCategory,
+            paymentMethod: selectedPaymentMethod
+        )
     }
     
     var body: some View {
@@ -136,32 +141,16 @@ struct UsualRecordEditView: View {
     }
     
     private func save() {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
-        let resolvedTitle = !trimmedTitle.isEmpty
-            ? trimmedTitle
-            : (!memo.isEmpty ? memo : (selectedCategory?.name ?? "いつもの"))
-        
-        let target = record ?? UsualRecord(
-            title: resolvedTitle,
-            amount: Int(amountText) ?? 0,
-            typeRaw: type.rawValue,
-            memo: memo
+        UsualRecordService.save(
+            record,
+            title: title,
+            amountText: amountText,
+            type: type,
+            memo: memo,
+            category: selectedCategory,
+            paymentMethod: selectedPaymentMethod,
+            in: modelContext
         )
-        
-        target.title = resolvedTitle
-        target.amount = Int(amountText) ?? 0
-        target.typeRaw = type.rawValue
-        target.memo = memo
-        target.categoryID = selectedCategory?.id
-        target.categoryName = selectedCategory?.name
-        target.categoryImageName = selectedCategory?.imageName
-        target.categoryColorHex = selectedCategory?.colorHex
-        target.paymentMethodID = selectedPaymentMethod?.id
-        target.paymentMethodName = selectedPaymentMethod?.name
-        
-        if record == nil {
-            modelContext.insert(target)
-        }
         dismiss()
     }
 }
