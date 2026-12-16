@@ -37,6 +37,7 @@ struct ReceiptCameraView: View {
 
             if camera.isAuthorized == true {
                 cameraContent
+                    .onAppear { camera.run() }   // プレビューが画面に出てから、カメラを動かす
             } else if camera.isAuthorized == false {
                 deniedContent
             } else {
@@ -168,13 +169,15 @@ final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptur
         guard !isPreviewMode else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
-            isAuthorized = true
-            configureAndRun()
+            configure()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 Task { @MainActor in
-                    self.isAuthorized = granted
-                    if granted { self.configureAndRun() }
+                    if granted {
+                        self.configure()
+                    } else {
+                        self.isAuthorized = false
+                    }
                 }
             }
         default:
@@ -194,7 +197,8 @@ final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptur
         }
     }
     
-    private func configureAndRun() {
+    /// カメラの設定だけを行う(まだ動かさない)
+    private func configure() {
         queue.async {
             if !self.isConfigured {
                 self.session.beginConfiguration()
@@ -223,10 +227,18 @@ final class ReceiptCameraModel: NSObject, ObservableObject, AVCapturePhotoCaptur
                 let flash = self.device?.hasFlash ?? false
                 Task { @MainActor in self.hasFlash = flash }
             }
-            if !self.session.isRunning { self.session.startRunning() }
+            // 設定が終わってから、許可済みにする(これで、画面にプレビューが出る)
+            Task { @MainActor in self.isAuthorized = true }
         }
     }
     
+    /// プレビューが画面に出たあとで、カメラを動かし始める
+    func run() {
+        guard !isPreviewMode else { return }
+        queue.async {
+            if !self.session.isRunning { self.session.startRunning() }
+        }
+    }
     /// ライトの点灯/消灯(ボタンで切り替え。撮影中は点けたままにする)
     func setTorch(_ on: Bool) {
         guard !isPreviewMode else { return }
