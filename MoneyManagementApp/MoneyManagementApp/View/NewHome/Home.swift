@@ -18,6 +18,11 @@ struct Home: View {
         categories.first(where: { $0.id == selectedCategoryID })
     }
     
+    /// 選択中の収支の、先頭のカテゴリー
+    private var firstCategoryID: UUID? {
+        categories.first { $0.type == selectedTransactionType }?.id
+    }
+    
     private var selectedPaymentMethod: PaymentMethod? {
         paymentMethod.first(where: { $0.id == selectedPaymentMethodID })
     }
@@ -133,7 +138,8 @@ struct Home: View {
             syncRecordCopiesOnce()
             recordDueFixedCosts()
         }
-        .onChange(of: categories.map(\.id)) { selectDefaultsIfNeeded() }
+        .onChange(of: categories.map { "\($0.id)\($0.typeRaw)" }) { selectDefaultsIfNeeded() }
+        .onChange(of: selectedTransactionType) { selectDefaultsIfNeeded() }
         .onChange(of: paymentMethod.map(\.id)) { selectDefaultsIfNeeded() }
     }
     
@@ -205,7 +211,7 @@ struct Home: View {
         VStack(spacing: 12) {
             SelectionDate(selectedDate: $selectedDate, onTapDatePicker: $onTapDate)
             HStack(spacing: 12) {
-                SelectionCard(title: "カテゴリー", systemImage: "square.grid.2x2", value: selectedCategory?.name ?? "あいうえお", corners: .categoryCard) {
+                SelectionCard(title: "カテゴリー", systemImage: "square.grid.2x2", value: selectedCategory?.name ?? "未設定", corners: .categoryCard) {
                     showCategorySelectionView.toggle()
                 }
                 .accessibilityIdentifier("home.categoryCard")
@@ -319,15 +325,16 @@ struct Home: View {
         selectedDate = Date()
         pendingReceiptImage = nil
         priceTextField = ""
-        selectedCategoryID = categories.sorted { $0.sortIndex < $1.sortIndex }.first?.id
+        selectedCategoryID = firstCategoryID
         memoTextField = ""
         selectedPaymentMethodID = paymentMethod.sorted { $0.sortIndex < $1.sortIndex }.first?.id
     }
     
     /// 未選択、または選択中のものが削除されたときは、先頭のカテゴリー・支払方法を選ぶ
     private func selectDefaultsIfNeeded() {
-        if selectedCategory == nil {
-            selectedCategoryID = categories.first?.id
+        // 未選択、削除済み、または収支が違うカテゴリーのときは、選び直す
+        if selectedCategory?.type != selectedTransactionType {
+            selectedCategoryID = firstCategoryID
         }
         if selectedPaymentMethod == nil {
             selectedPaymentMethodID = paymentMethod.sorted { $0.sortIndex < $1.sortIndex }.first?.id
@@ -356,7 +363,8 @@ struct Home: View {
             selectedTransactionType = type
         }
         // 削除済みのカテゴリー・支払方法は反映しない(現在の選択のまま)
-        if let id = record.categoryID, categories.contains(where: { $0.id == id }) {
+        if let id = record.categoryID,
+           categories.contains(where: { $0.id == id && $0.type == selectedTransactionType }) {
             selectedCategoryID = id
         }
         if let id = record.paymentMethodID, paymentMethod.contains(where: { $0.id == id }) {
