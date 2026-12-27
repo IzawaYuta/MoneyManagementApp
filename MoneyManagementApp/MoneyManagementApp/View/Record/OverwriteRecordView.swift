@@ -29,6 +29,7 @@ struct OverwriteRecordView: View {
     @State private var showCategorySelectionView: Bool = false
     @State private var showPaymentMethodSelectionView: Bool = false
     @State private var showZeroAmountAlert: Bool = false
+    @State private var showNoCategoryAlert: Bool = false
     
     // レシート画像(「上書きする」を押すまで、保存はしない)
     @State private var receiptImage: UIImage?
@@ -248,6 +249,9 @@ struct OverwriteRecordView: View {
             }
             .navigationTitle("上書き")
             .navigationBarTitleDisplayMode(.inline)
+            .alert("カテゴリーを選択してください", isPresented: $showNoCategoryAlert) {
+                Button("OK", role: .cancel) {}
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: {
@@ -289,7 +293,9 @@ struct OverwriteRecordView: View {
     
     /// 金額が0円(空を含む)ならアラートを出して保留し、それ以外は上書きする
     private func requestSave() {
-        if TransactionService.isZeroAmount(priceTextField) {
+        if selectedCategory == nil {
+            showNoCategoryAlert = true
+        } else if TransactionService.isZeroAmount(priceTextField) {
             showZeroAmountAlert = true
         } else {
             save()

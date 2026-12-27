@@ -35,6 +35,7 @@ struct Home: View {
     @State private var priceTextField = ""
     @State private var calc = AmountCalculator()
     @State private var showZeroAmountAlert = false
+    @State private var showNoCategoryAlert = false
     @State private var memoTextField = ""
     
     @State private var showCategorySelectionView: Bool = false
@@ -94,6 +95,9 @@ struct Home: View {
                     .accessibilityIdentifier("home.receiptButton")
                 }
             }
+        }
+        .alert("カテゴリーを選択してください", isPresented: $showNoCategoryAlert) {
+            Button("OK", role: .cancel) {}
         }
         .alert("金額が0円です", isPresented: $showZeroAmountAlert) {
             Button("キャンセル", role: .cancel) {}
@@ -275,6 +279,10 @@ struct Home: View {
         // 「＝」を押していない入力があるときは、何もしない
         if calc.isPending { return false }
         focusedField = nil
+        if selectedCategory == nil {
+            showNoCategoryAlert = true
+            return false
+        }
         if TransactionService.isZeroAmount(priceTextField) {
             showZeroAmountAlert = true
             return false
