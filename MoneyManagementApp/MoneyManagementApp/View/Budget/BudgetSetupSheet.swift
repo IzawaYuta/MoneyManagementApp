@@ -17,6 +17,11 @@ struct BudgetSetupSheet: View {
     @Query(sort: \Category.sortIndex) private var categories: [Category]
     @Query private var budgets: [Budget]
     
+    /// 予算を設定できるのは支出のカテゴリーだけ
+    private var expenseCategories: [Category] {
+        categories.filter { $0.type == .expense }
+    }
+    
     init(initialMonth: Int) {
         _month = State(initialValue: initialMonth)
     }
@@ -102,7 +107,7 @@ struct BudgetSetupSheet: View {
     
     @ViewBuilder
     private var categoryList: some View {
-        if categories.isEmpty {
+        if expenseCategories.isEmpty {
             Text("カテゴリーがありません。先にカテゴリーを追加してください。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -110,10 +115,10 @@ struct BudgetSetupSheet: View {
                 .padding(.top, 24)
         } else {
             VStack(spacing: 0) {
-                ForEach(Array(categories.enumerated()), id: \.element.id) { index, category in
+                ForEach(Array(expenseCategories.enumerated()), id: \.element.id) { index, category in
                     categoryRow(category)
                     
-                    if index < categories.count - 1 {
+                    if index < expenseCategories.count - 1 {
                         Divider().padding(.leading, 62)
                     }
                 }

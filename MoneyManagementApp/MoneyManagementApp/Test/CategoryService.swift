@@ -47,21 +47,19 @@ enum CategoryService {
         imageName: String,
         colorHex: String,
         type: TransactionType? = nil,   // nilなら収支は変えない
-        in context: ModelContext,
-        now: Date = Date(),
-        calendar: Calendar = .current
+        in context: ModelContext
     ) throws {
         category.name = trimmedName(name)
         category.imageName = imageName
         category.colorHex = colorHex
         if let type {
-            // 支出から収入に変わるときは、今月以降の予算を削除する(過去の月は残す)
+            // 支出から収入に変わるときは、過去の月も含めて予算をすべて削除する
             if category.type == .expense && type == .income {
-                try BudgetService.removeBudgets(
-                    categoryID: category.id,
-                    fromMonth: YearMonth.make(from: now, calendar: calendar),
-                    context: context
+                let categoryID = category.id
+                let budgets = try context.fetch(
+                    FetchDescriptor<Budget>(predicate: #Predicate { $0.categoryID == categoryID })
                 )
+                budgets.forEach { context.delete($0) }
             }
             category.type = type
         }
