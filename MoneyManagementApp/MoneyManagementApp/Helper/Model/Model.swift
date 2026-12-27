@@ -79,7 +79,7 @@ enum YearMonth {
 @MainActor
 enum PreviewContainer {
     static func make() -> ModelContainer {
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         return try! ModelContainer(
             for: schema,

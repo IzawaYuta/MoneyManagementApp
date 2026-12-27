@@ -211,7 +211,8 @@ struct Home: View {
                 .accessibilityIdentifier("home.categoryCard")
                 .fullScreenCover(isPresented: $showCategorySelectionView) {
                     CategorySelectionView(
-                        selectedCategoryID: $selectedCategoryID
+                        selectedCategoryID: $selectedCategoryID,
+                        transactionType: selectedTransactionType
                     )
                     .interactiveDismissDisabled(true)
                 }

@@ -15,6 +15,7 @@ struct AddCategoryView: View {
     @State private var categoryName = ""
     @State private var selectedIcon: String? = nil
     @State private var selectedColor: String? = nil
+    @State private var selectedType: TransactionType = .expense
     
     // オンボーディング用: 追加後にdismiss()の代わりにこちらを呼ぶ
     var onSave: (() -> Void)? = nil
@@ -28,6 +29,7 @@ struct AddCategoryView: View {
     
     init(
         editingCategory: Category? = nil,
+        defaultType: TransactionType = .expense,
         onSave: (() -> Void)? = nil,
         hideCancelButton: Bool = false
     ) {
@@ -38,6 +40,8 @@ struct AddCategoryView: View {
         _categoryName = State(initialValue: editingCategory?.name ?? "")
         _selectedIcon = State(initialValue: editingCategory?.imageName)
         _selectedColor = State(initialValue: editingCategory?.colorHex)
+        // 編集時はカテゴリーの収支、新規追加時は呼び出し元の収支
+        _selectedType = State(initialValue: editingCategory?.type ?? defaultType)
     }
     
     // 家計簿カテゴリー向けによく使うSF Symbolを厳選
@@ -195,6 +199,14 @@ struct AddCategoryView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("収支", selection: $selectedType) {
+                        ForEach(TransactionType.allCases, id: \.self) { type in
+                            Text(type.rawValue).tag(type)
+                        }
+                    }
+                }
+                
                 Section("カテゴリー名") {
                     TextField("食費、日用品、教育費...", text: $categoryName)
                         .focused($categoryNameFocus)
@@ -332,6 +344,7 @@ struct AddCategoryView: View {
             name: categoryName,
             imageName: selectedIcon ?? "ellipsis.circle",
             colorHex: colorHex,
+            type: selectedType,
             in: modelContext
         )
         dismiss()
@@ -343,6 +356,7 @@ struct AddCategoryView: View {
             name: categoryName,
             imageName: selectedIcon ?? "ellipsis.circle",
             colorHex: colorHex,
+            type: selectedType,
             in: modelContext
         )
         dismiss()

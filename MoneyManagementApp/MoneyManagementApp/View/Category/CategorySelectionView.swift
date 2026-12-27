@@ -21,11 +21,17 @@ struct CategorySelectionView: View {
     
     // CategorySelectionView側
     @Binding var selectedCategoryID: UUID?
+    let transactionType: TransactionType
+    
+    /// 表示する収支のカテゴリーだけに絞り込む
+    private var filteredCategories: [Category] {
+        categories.filter { $0.type == transactionType }
+    }
     
     var body: some View {
         NavigationStack {
             Group {
-                if categories.isEmpty {
+                if filteredCategories.isEmpty {
                     VStack(spacing: 12) {
                         Spacer()
                         Image(systemName: "tray")
@@ -66,7 +72,7 @@ struct CategorySelectionView: View {
                             ],
                             spacing: 12
                         ) {
-                            ForEach(categories, id: \.id) { category in
+                            ForEach(filteredCategories, id: \.id) { category in
                                 categoryButton(category)
                             }
                         }
@@ -119,7 +125,7 @@ struct CategorySelectionView: View {
                                     Text("編集")
                                 }
                             }
-                            .disabled(categories.isEmpty)
+                            .disabled(filteredCategories.isEmpty)
                             
                             Button {
                                 isDeleteMode = true
@@ -130,7 +136,7 @@ struct CategorySelectionView: View {
                                     Text("削除")
                                 }
                             }
-                            .disabled(categories.isEmpty)
+                            .disabled(filteredCategories.isEmpty)
                         } label: {
                             Image(systemName: "ellipsis")
                         }
@@ -148,7 +154,7 @@ struct CategorySelectionView: View {
                 }
             }
             .sheet(isPresented: $isShowingAddCategory) {
-                AddCategoryView()
+                AddCategoryView(defaultType: transactionType)
             }
             .sheet(item: $editingCategory) { category in
                 AddCategoryView(editingCategory: category)
@@ -275,12 +281,12 @@ struct CategorySelectionView: View {
             Category(name: s.0, imageName: s.1, colorHex: s.2, sortIndex: index)
         )
     }
-    return CategorySelectionView(selectedCategoryID: .constant(nil))
+    return CategorySelectionView(selectedCategoryID: .constant(nil), transactionType: .expense)
         .modelContainer(container)
 }
 
 #Preview("カテゴリーなし") {
     let container = PreviewContainer.make()
-    return CategorySelectionView(selectedCategoryID: .constant(nil))
+    return CategorySelectionView(selectedCategoryID: .constant(nil), transactionType: .expense)
         .modelContainer(container)
 }
