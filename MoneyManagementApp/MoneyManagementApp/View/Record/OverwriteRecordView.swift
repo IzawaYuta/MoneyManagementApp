@@ -58,6 +58,11 @@ struct OverwriteRecordView: View {
         categories.first(where: { $0.id == selectedCategoryID })
     }
     
+    /// 表示するカテゴリー名(収支を変えたときは、記録時の名前を出さない)
+    private var categoryText: String? {
+        selectedCategory?.name ?? (type == transaction.type ? transaction.categoryName : nil)
+    }
+    
     private var selectedPaymentMethod: PaymentMethod? {
         paymentMethods.first(where: { $0.id == selectedPaymentMethodID })
     }
@@ -156,13 +161,14 @@ struct OverwriteRecordView: View {
                             Button(action: {
                                 showCategorySelectionView.toggle()
                             }) {
-                                Text(selectedCategory?.name ?? transaction.categoryName ?? "未選択")
-                                    .tint((transaction.categoryName == nil) ? .gray : .black)
+                                Text(categoryText ?? "未選択")
+                                .tint(categoryText == nil ? .gray : .black)
                             }
                             .accessibilityIdentifier("overwrite.categoryButton")
                             .sheet(isPresented: $showCategorySelectionView) {
                                 CategorySelectionView(
-                                    selectedCategoryID: $selectedCategoryID
+                                    selectedCategoryID: $selectedCategoryID,
+                                    transactionType: type
                                 )
                             }
                         }
@@ -232,6 +238,14 @@ struct OverwriteRecordView: View {
                 .padding(.bottom, 30)
             }
             .background(Color(uiColor: .systemGroupedBackground))
+            .onChange(of: type) { _, newType in
+                if newType == transaction.type {
+                    // 元の収支に戻したら、元のカテゴリーに戻す
+                    selectedCategoryID = transaction.categoryID
+                } else if selectedCategory?.type != newType {
+                    selectedCategoryID = categories.first { $0.type == newType }?.id
+                }
+            }
             .navigationTitle("上書き")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
