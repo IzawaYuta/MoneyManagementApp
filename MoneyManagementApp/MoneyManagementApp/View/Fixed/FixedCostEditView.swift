@@ -294,6 +294,14 @@ struct FixedCostEditView: View {
             .onChange(of: selectedPaymentMethodID) { _, newID in
                 draft.paymentMethod = paymentMethod(for: newID)
             }
+            .onChange(of: draft.type) { _, newType in
+                if newType == initial.type, initial.category?.type == newType {
+                    // 元の収支に戻したら、元のカテゴリーに戻す
+                    selectedCategoryID = initial.category?.id
+                } else {
+                    selectedCategoryID = categories.first { $0.type == newType }?.id
+                }
+            }
             .onChange(of: draft.frequency) { _, _ in
                 resetHolidayRuleIfNeeded()
             }
@@ -368,7 +376,7 @@ struct FixedCostEditView: View {
                 }
             }
             .fullScreenCover(isPresented: $showCategoryList) {
-                CategorySelectionView(selectedCategoryID: $selectedCategoryID)
+                CategorySelectionView(selectedCategoryID: $selectedCategoryID, transactionType: draft.type)
             }
             
             LabeledContent("支払方法") {
@@ -574,8 +582,9 @@ struct FixedCostEditView: View {
         guard !didSetupSelection else { return }
         didSetupSelection = true
         
-        if selectedCategoryID == nil {
-            selectedCategoryID = categories.first?.id
+        // 未選択、または収支が違うカテゴリーのときは、その収支の一番上を選ぶ
+        if category(for: selectedCategoryID)?.type != draft.type {
+            selectedCategoryID = categories.first { $0.type == draft.type }?.id
         }
         if selectedPaymentMethodID == nil {
             selectedPaymentMethodID = paymentMethods.first?.id
