@@ -39,7 +39,7 @@ struct UsualRecordEditView: View {
     }
     
     private var selectedCategory: Category? {
-        categories.first { $0.id == categoryID }
+        categories.first { $0.id == categoryID && $0.type == type }
     }
     
     private var selectedPaymentMethod: PaymentMethod? {
@@ -126,7 +126,7 @@ struct UsualRecordEditView: View {
                 }
             }
             .fullScreenCover(isPresented: $showCategorySelection) {
-                CategorySelectionView(selectedCategoryID: $categoryID)
+                CategorySelectionView(selectedCategoryID: $categoryID, transactionType: type)
                     .interactiveDismissDisabled(true)
             }
             .fullScreenCover(isPresented: $showPaymentMethod) {
@@ -134,8 +134,16 @@ struct UsualRecordEditView: View {
             }
             .onAppear {
                 // 新規のときだけ、先頭のカテゴリー・支払方法を初期選択にする
-                if categoryID == nil { categoryID = categories.first?.id }
+                if categoryID == nil { categoryID = categories.first { $0.type == type }?.id }
                 if paymentMethodID == nil { paymentMethodID = paymentMethods.first?.id }
+            }
+            .onChange(of: type) { _, newType in
+                if let record, record.typeRaw == newType.rawValue {
+                    // 元の収支に戻したら、元のカテゴリーに戻す
+                    categoryID = record.categoryID
+                } else {
+                    categoryID = categories.first { $0.type == newType }?.id
+                }
             }
         }
     }
