@@ -61,7 +61,6 @@ struct Home: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                DefaultBackground()
                 VStack(spacing: 20) {
                     topSection
                     inputSheet
@@ -76,6 +75,12 @@ struct Home: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 16)
                 }
+            }
+            .background {
+                Image("BackDesign")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {

@@ -10,13 +10,13 @@ struct TransactionUpdateTests {
     
     private let container: ModelContainer
     private var context: ModelContext { container.mainContext }
-    private let category: SchemaV1.Category
-    private let newCategory: SchemaV1.Category
+    private let category: SchemaV3.Category
+    private let newCategory: SchemaV3.Category
     private let paymentMethod: SchemaV1.PaymentMethod
     private let newPaymentMethod: SchemaV1.PaymentMethod
     
     init() throws {
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,
@@ -24,8 +24,8 @@ struct TransactionUpdateTests {
         )
         container = try ModelContainer(for: schema, configurations: [configuration])
         
-        category = SchemaV1.Category(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B")
-        newCategory = SchemaV1.Category(name: "交通費", imageName: "car", colorHex: "#FFD43B")
+        category = SchemaV3.Category(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B")
+        newCategory = SchemaV3.Category(name: "交通費", imageName: "car", colorHex: "#FFD43B")
         paymentMethod = SchemaV1.PaymentMethod(name: "現金", type: .cash)
         newPaymentMethod = SchemaV1.PaymentMethod(name: "PayPay", type: .qrCode)
         container.mainContext.insert(category)

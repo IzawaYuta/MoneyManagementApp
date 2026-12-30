@@ -272,7 +272,8 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                         .sheet(isPresented: $showCategorySelectionView) {
                             CategorySelectionView(
-                                selectedCategoryID: $selectedCategoryID
+                                selectedCategoryID: $selectedCategoryID,
+                                transactionType: selectedTransactionType
                             )
                             .interactiveDismissDisabled(true)
                         }
@@ -410,16 +411,12 @@ struct HomeView: View {
             }
             .scrollContentBackground(.hidden)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color(red: 235.0 / 255.0, green: 240.0 / 255.0, blue: 255.0 / 255.0),
-                        Color(red: 255.0 / 255.0, green: 240.0 / 255.0, blue: 247.0 / 255.0)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
+            .background {
+                Image("BackDesign")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+            }
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .contentShape(Rectangle())
             .onTapGesture {

@@ -140,6 +140,7 @@ struct CategorySelectionView: View {
                         } label: {
                             Image(systemName: "ellipsis")
                         }
+                        .accessibilityIdentifier("category.menuButton")
                     }
                 }
                 

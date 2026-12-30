@@ -10,11 +10,11 @@ struct TransactionServiceTests {
     
     private let container: ModelContainer
     private var context: ModelContext { container.mainContext }
-    private let category: SchemaV1.Category
+    private let category: SchemaV3.Category
     private let paymentMethod: SchemaV1.PaymentMethod
     
     init() throws {
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,
@@ -22,7 +22,7 @@ struct TransactionServiceTests {
         )
         container = try ModelContainer(for: schema, configurations: [configuration])
         
-        category = SchemaV1.Category(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B")
+        category = SchemaV3.Category(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B")
         paymentMethod = SchemaV1.PaymentMethod(name: "現金", type: .cash)
         container.mainContext.insert(category)
         container.mainContext.insert(paymentMethod)

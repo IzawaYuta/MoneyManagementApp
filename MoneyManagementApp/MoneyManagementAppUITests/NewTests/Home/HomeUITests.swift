@@ -88,7 +88,7 @@ final class HomeUITests: XCTestCase {
         tap(element("home.categoryCard"))
         tap(button(containing: "交通費"))
         
-        assertLabel("home.categoryCard", contains: "交通費")
+        assertLabel("home.categoryCard", contains: "給与")
     }
     
     func testSelectedPaymentMethodNameIsShown() {
@@ -109,16 +109,16 @@ final class HomeUITests: XCTestCase {
         tap(element("home.usualListButton"))
         tap(element("home.usualRegisterButton"))
         
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "収支")).firstMatch)
+        tap(app.collectionViews.buttons["収入"])
         tap(app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "カテゴリー", "home.categoryCard")
         ).firstMatch)
-        tap(button(containing: "交通費"))
+        tap(button(containing: "給与"))
         tap(app.buttons.matching(
             NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "支払方法", "home.paymentCard")
         ).firstMatch)
         tap(button(containing: "メインカード"))
-        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "収支")).firstMatch)
-        tap(app.collectionViews.buttons["収入"])
         tap(element("usualEdit.titleField"))
         element("usualEdit.titleField").typeText("ランチ")
         tap(element("usualEdit.amountField"))
@@ -131,7 +131,7 @@ final class HomeUITests: XCTestCase {
         tap(button(containing: "ランチ"))
         
         assertAmount("800")
-        assertLabel("home.categoryCard", contains: "交通費")
+        assertLabel("home.categoryCard", contains: "給与")
         assertLabel("home.paymentCard", contains: "メインカード")
         assertLabel("home.usualListButton", contains: "ランチ")
         XCTAssertEqual(element("home.memoField").value as? String, "社食")

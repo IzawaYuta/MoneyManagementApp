@@ -33,13 +33,13 @@ struct FixedCostRegistrationTests {
     
     private let container: ModelContainer
     private var context: ModelContext { container.mainContext }
-    private let category: SchemaV1.Category
-    private let newCategory: SchemaV1.Category
+    private let category: SchemaV3.Category
+    private let newCategory: SchemaV3.Category
     private let paymentMethod: SchemaV1.PaymentMethod
     private let newPaymentMethod: SchemaV1.PaymentMethod
     
     init() throws {
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,
@@ -47,8 +47,8 @@ struct FixedCostRegistrationTests {
         )
         container = try ModelContainer(for: schema, configurations: [configuration])
         
-        category = SchemaV1.Category(name: "住居費", imageName: "house", colorHex: "#4DABF7")
-        newCategory = SchemaV1.Category(name: "通信費", imageName: "iphone", colorHex: "#69DB7C")
+        category = SchemaV3.Category(name: "住居費", imageName: "house", colorHex: "#4DABF7")
+        newCategory = SchemaV3.Category(name: "通信費", imageName: "iphone", colorHex: "#69DB7C")
         paymentMethod = SchemaV1.PaymentMethod(name: "現金", type: .cash)
         newPaymentMethod = SchemaV1.PaymentMethod(name: "メインカード", type: .creditCard)
         [category, newCategory].forEach { container.mainContext.insert($0) }
@@ -354,7 +354,7 @@ struct FixedCostAutoRecordTests {
     private var context: ModelContext { container.mainContext }
     
     init() throws {
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,

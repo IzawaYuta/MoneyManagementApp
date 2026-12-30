@@ -28,7 +28,8 @@ enum UITestSupport {
 
         context.insert(Category(name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B", sortIndex: 0))
         context.insert(Category(name: "交通費", imageName: "car", colorHex: "#FFD43B", sortIndex: 1))
-
+        context.insert(Category(name: "給与", imageName: "house", colorHex: "#4DABF7", sortIndex: 2, type: .income))
+        
         context.insert(PaymentMethod(name: "現金", type: .cash, sortIndex: 0))
         context.insert(PaymentMethod(name: "メインカード", type: .creditCard, memo: "毎月27日引き落とし", sortIndex: 1))
 

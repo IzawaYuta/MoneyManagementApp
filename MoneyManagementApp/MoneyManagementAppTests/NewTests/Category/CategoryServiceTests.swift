@@ -11,7 +11,7 @@ struct CategoryServiceTests {
     private var context: ModelContext { container.mainContext }
     
     init() throws {
-        let schema = Schema(versionedSchema: SchemaV2.self)
+        let schema = Schema(versionedSchema: SchemaV3.self)
         let configuration = ModelConfiguration(
             schema: schema,
             isStoredInMemoryOnly: true,
@@ -20,12 +20,12 @@ struct CategoryServiceTests {
         container = try ModelContainer(for: schema, configurations: [configuration])
     }
     
-    private func fetchCategories() throws -> [SchemaV1.Category] {
-        try context.fetch(FetchDescriptor<SchemaV1.Category>())
+    private func fetchCategories() throws -> [SchemaV3.Category] {
+        try context.fetch(FetchDescriptor<SchemaV3.Category>())
     }
     
     /// 上書き・削除のテストで使う、登録済みのカテゴリー
-    private func addSample(name: String = "食費") throws -> SchemaV1.Category {
+    private func addSample(name: String = "食費") throws -> SchemaV3.Category {
         try CategoryService.add(
             name: name,
             imageName: "fork.knife",
@@ -114,5 +114,55 @@ struct CategoryServiceTests {
         
         let ids = try fetchCategories().map(\.id)
         #expect(ids == [otherID])
+    }
+    
+    // MARK: - 収支
+    
+    @Test("新規登録: 収支を指定しないと支出になる")
+    func addDefaultsToExpense() throws {
+        let category = try addSample()
+        
+        #expect(category.type == .expense)
+    }
+    
+    @Test("新規登録: 選択した収支で保存される", arguments: TransactionType.allCases)
+    func addSavesType(type: TransactionType) throws {
+        try CategoryService.add(
+            name: "給与", imageName: "house", colorHex: "#4DABF7",
+            type: type, in: context
+        )
+        
+        #expect(try fetchCategories().first?.type == type)
+    }
+    
+    @Test("上書き: 選択した収支で保存される")
+    func updateSavesType() throws {
+        let category = try addSample()
+        
+        for type in [TransactionType.income, .expense] {
+            try CategoryService.update(
+                category, name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B",
+                type: type, in: context
+            )
+            #expect(category.type == type)
+        }
+    }
+    
+    @Test("支出から収入に変えると、過去の月を含めて予算がすべて削除される")
+    func changingToIncomeDeletesBudgets() throws {
+        let target = try addSample(name: "食費")
+        let other = try addSample(name: "日用品")
+        let otherID = other.id
+        for (id, month) in [(target.id, 202001), (target.id, 209901), (otherID, 202001)] {
+            context.insert(SchemaV2.Budget(categoryID: id, type: .expense, amount: 1000, startMonth: month))
+        }
+        
+        try CategoryService.update(
+            target, name: "食費", imageName: "fork.knife", colorHex: "#FF6B6B",
+            type: .income, in: context
+        )
+        
+        let budgets = try context.fetch(FetchDescriptor<SchemaV2.Budget>())
+        #expect(budgets.map(\.categoryID) == [otherID])
     }
 }
